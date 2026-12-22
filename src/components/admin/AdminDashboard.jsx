@@ -39,7 +39,11 @@ import {
   subscribeProjectsCuration,
   buildMergedProjects
 } from '../../services/githubProjectsService';
-import { subscribeCertificates } from '../../services/certificatesService';
+import {
+  subscribeCertificates,
+  migrateLocalCertificatesToCloud
+} from '../../services/certificatesService';
+import { subscribeFirestoreFiles } from '../../services/firestoreFileStore';
 import {
   subscribeInquiries,
   updateInquiry,
@@ -66,7 +70,7 @@ const NAV_ITEMS = [
   { id: 'comments', label: 'Comments', icon: FaComments },
   { id: 'projects', label: 'Projects GitHub', icon: FaGithub },
   { id: 'certificates', label: 'Certificates', icon: FaCertificate },
-  { id: 'media', label: 'Media', icon: FaPhotoVideo },
+  { id: 'media', label: 'Folder Upload', icon: FaPhotoVideo },
   { id: 'activity', label: 'Activity', icon: FaHistory },
   { id: 'settings', label: 'Settings', icon: FaCog }
 ];
@@ -98,18 +102,30 @@ function getInitials(name = '') {
 }
 
 const AdminDashboard = ({ onExitToPublic }) => {
-  const { isAuthenticated, isLoading, adminUser, authMode, logout } = useAdmin();
+  const {
+    isAuthenticated,
+    isLoading,
+    adminUser,
+    authMode,
+    logout,
+    sendVerificationEmail,
+    refreshVerificationStatus
+  } = useAdmin();
 
   const [activeTab, setActiveTab] = useState('overview');
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [paletteOpen, setPaletteOpen] = useState(false);
   const [paletteQuery, setPaletteQuery] = useState('');
+  const [verifyingBusy, setVerifyingBusy] = useState(false);
+  const [verifyFeedback, setVerifyFeedback] = useState('');
+  const [migratingCloud, setMigratingCloud] = useState(false);
 
   // Live datasets
   const [githubRepos, setGithubRepos] = useState([]);
   const [curation, setCuration] = useState(null);
   const [syncMeta, setSyncMeta] = useState({ loading: false, lastSyncedAt: null, stale: false });
   const [certificates, setCertificates] = useState([]);
+  const [cloudFiles, setCloudFiles] = useState([]);
   const [inquiries, setInquiries] = useState([]);
   const [comments, setComments] = useState(() => getCachedComments({ includeHidden: true }) || []);
   const [commentsLoaded, setCommentsLoaded] = useState(() => {
@@ -202,6 +218,7 @@ const AdminDashboard = ({ onExitToPublic }) => {
     const unsubs = [
       subscribeProjectsCuration(setCuration),
       subscribeCertificates({ includeDrafts: true, onUpdate: setCertificates }),
+      subscribeFirestoreFiles(setCloudFiles),
       subscribeInquiries(setInquiries),
       subscribeComments({
         includeHidden: true,
@@ -276,6 +293,7 @@ const AdminDashboard = ({ onExitToPublic }) => {
     const publishedCerts = certificates.filter((c) => c.status !== 'draft').length;
     const draftCerts = certificates.filter((c) => c.status === 'draft').length;
     const missingCertFiles = certificates.filter((c) => c.missingFile).length;
+    const localOnlyCerts = certificates.filter((c) => c.isLocalOnly).length;
     return {
       unreadInquiries,
       totalInquiries: inquiries.length,
@@ -288,9 +306,11 @@ const AdminDashboard = ({ onExitToPublic }) => {
       totalRepos: githubRepos.length,
       publishedCerts,
       draftCerts,
-      missingCertFiles
+      missingCertFiles,
+      localOnlyCerts,
+      cloudFilesCount: cloudFiles.length
     };
-  }, [inquiries, comments, duplicateCommentMap, mergedProjects, githubRepos, certificates]);
+  }, [inquiries, comments, duplicateCommentMap, mergedProjects, githubRepos, certificates, cloudFiles]);
 
   const isCloudVerified = authMode === 'firebase' && Boolean(adminUser?.emailVerified);
   const cloudSyncLabel = isCloudVerified
@@ -690,8 +710,112 @@ const AdminDashboard = ({ onExitToPublic }) => {
               </div>
 
               {!isCloudVerified && (
-                <div className="rounded-2xl bg-amber-500/10 border border-amber-400/35 p-4 text-xs text-amber-100 leading-relaxed">
-                  <strong className="text-amber-300">{cloudSyncLabel}:</strong> Firestore rules require a verified <code>nadhil564@gmail.com</code> Email &amp; Password Firebase Auth session for global cloud writes on Firebase Spark free tier.
+                <div className="rounded-2xl bg-amber-500/10 border border-amber-400/40 p-5 space-y-3 text-xs text-amber-100 leading-relaxed">
+                  <div className="space-y-1">
+                    <p className="font-bold text-amber-300 text-sm">
+                      {cloudSyncLabel}: Activate Verified Cloud Persistence (100% Free Firebase Spark)
+                    </p>
+                    <p>
+                      <code>firestore.rules</code> strictly requires verified email (<code>email_verified == true</code>) on <code>nadhil564@gmail.com</code> before writing uploads to cloud <code>portfolio_files</code>. Until verified, uploads stay local to this browser only.
+                    </p>
+                  </div>
+
+                  {authMode === 'firebase' ? (
+                    <div className="flex flex-wrap items-center gap-2.5 pt-1">
+                      <button
+                        type="button"
+                        disabled={verifyingBusy}
+                        onClick={async () => {
+                          setVerifyingBusy(true);
+                          setVerifyFeedback('');
+                          try {
+                            const res = await sendVerificationEmail();
+                            setVerifyFeedback(res.message);
+                            notify({ type: 'success', text: res.message });
+                          } catch (err) {
+                            setVerifyFeedback(err?.message || 'Unable to send verification email.');
+                            notify({ type: 'error', text: err?.message || 'Verification send failed.' });
+                          } finally {
+                            setVerifyingBusy(false);
+                          }
+                        }}
+                        className="px-4 py-2 rounded-xl bg-amber-400 text-[#060010] font-bold hover:bg-amber-300 disabled:opacity-50"
+                      >
+                        {verifyingBusy ? 'Processing...' : '1. Send Verification Email to nadhil564@gmail.com'}
+                      </button>
+
+                      <button
+                        type="button"
+                        disabled={verifyingBusy}
+                        onClick={async () => {
+                          setVerifyingBusy(true);
+                          setVerifyFeedback('');
+                          try {
+                            const res = await refreshVerificationStatus();
+                            if (res.emailVerified) {
+                              notify({
+                                type: 'success',
+                                text: 'Email verified! Cloud Firestore Spark writes are now live.'
+                              });
+                            } else {
+                              const msg = 'Email still shows unverified. Open the Firebase verification link in nadhil564@gmail.com inbox first, then click again.';
+                              setVerifyFeedback(msg);
+                              notify({ type: 'info', text: msg });
+                            }
+                          } catch (err) {
+                            setVerifyFeedback(err?.message || 'Refresh failed.');
+                          } finally {
+                            setVerifyingBusy(false);
+                          }
+                        }}
+                        className="px-4 py-2 rounded-xl bg-[#141f3d] border border-cyan-400/45 text-[#00ffdc] font-bold hover:border-[#00ffdc] disabled:opacity-50"
+                      >
+                        2. I Clicked the Link · Verify &amp; Refresh Session
+                      </button>
+                    </div>
+                  ) : (
+                    <p className="text-amber-200 font-cascadia">
+                      Sign in with your Firebase Auth Email &amp; Password account (<code>nadhil564@gmail.com</code>) to send the verification link and unlock global cloud persistence.
+                    </p>
+                  )}
+
+                  {verifyFeedback && (
+                    <p className="font-cascadia text-[11px] text-cyan-200 bg-[#070d1f] border border-white/10 rounded-xl px-3.5 py-2.5">
+                      {verifyFeedback}
+                    </p>
+                  )}
+                </div>
+              )}
+
+              {isCloudVerified && overviewStats.localOnlyCerts > 0 && (
+                <div className="rounded-2xl bg-emerald-500/10 border border-emerald-400/40 p-4 flex flex-wrap items-center justify-between gap-3 text-xs text-emerald-100">
+                  <div>
+                    <strong className="text-emerald-300">
+                      {overviewStats.localOnlyCerts} local-only certificate file(s) ready for Cloud sync:
+                    </strong>{' '}
+                    Migrate your previously uploaded local files directly into Firestore Cloud without re-uploading or creating duplicates.
+                  </div>
+                  <button
+                    type="button"
+                    disabled={migratingCloud}
+                    onClick={async () => {
+                      setMigratingCloud(true);
+                      try {
+                        const res = await migrateLocalCertificatesToCloud();
+                        notify({
+                          type: 'success',
+                          text: `Migrated ${res.migratedFiles} file(s) and ${res.syncedRecords} certificate record(s) to Firestore Cloud.`
+                        });
+                      } catch (err) {
+                        notify({ type: 'error', text: err?.message || 'Migration failed.' });
+                      } finally {
+                        setMigratingCloud(false);
+                      }
+                    }}
+                    className="px-4 py-2 rounded-xl bg-[#00ffdc] text-[#060010] font-bold hover:bg-cyan-300 disabled:opacity-50"
+                  >
+                    {migratingCloud ? 'Migrating to Cloud...' : 'Migrate Local Uploads to Cloud'}
+                  </button>
                 </div>
               )}
 
@@ -1273,18 +1397,21 @@ const AdminDashboard = ({ onExitToPublic }) => {
           {activeTab === 'certificates' && (
             <AdminCertificatesPanel
               certificates={certificates}
+              isCloudVerified={isCloudVerified}
               onNotify={notify}
               onRequestConfirm={setConfirmState}
             />
           )}
 
-          {/* 6. MEDIA LIBRARY */}
+          {/* 6. FOLDER UPLOAD MEDIA LIBRARY & BACKUP/RESTORE */}
           {activeTab === 'media' && (
             <AdminMediaPanel
               projects={mergedProjects}
               certificates={certificates}
               curation={curation}
               settings={settings}
+              cloudFiles={cloudFiles}
+              isCloudVerified={isCloudVerified}
               onNotify={notify}
               onRequestConfirm={setConfirmState}
             />
@@ -1314,6 +1441,8 @@ const AdminDashboard = ({ onExitToPublic }) => {
                   <option value="certificate">Certificates</option>
                   <option value="project">Projects</option>
                   <option value="project_cover">Project Covers</option>
+                  <option value="media">Media &amp; Cleanup</option>
+                  <option value="backup">Backup &amp; Restore</option>
                   <option value="comment">Comments</option>
                   <option value="inquiry">Inbox</option>
                   <option value="cv">CV Uploads</option>

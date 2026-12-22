@@ -21,6 +21,7 @@ import {
   canUseFirestoreCloudStorage,
   uploadDataUrlToFirestore,
   resolveFirestoreFileUrl,
+  updateFirestoreFileMeta,
   deleteFirestoreFile,
   MAX_SPARK_FILE_BYTES
 } from './firestoreFileStore';
@@ -28,6 +29,7 @@ import { logActivity } from './activityService';
 
 const COLLECTION_NAME = 'portfolio_certificates';
 const STORAGE_KEY = 'portfolio_certificates_cms_v5';
+const LEGACY_STORAGE_KEYS = ['portfolio_certificates_cms_v4'];
 const EVENT_NAME = 'portfolio-certificates-updated';
 const CHANNEL_NAME = 'portfolio-certificates-channel';
 
@@ -47,6 +49,7 @@ function getDefaultSeededCertificates() {
     featured: idx < 6,
     description: cert.description || '',
     fileHash: cert.fileHash || '',
+    fileName: cert.fileName || (cert.pdfPath ? cert.pdfPath.split('/').pop() : ''),
     storagePath: cert.storagePath || '',
     thumbStoragePath: cert.thumbStoragePath || '',
     localFileBlobId: cert.localFileBlobId || '',
@@ -66,7 +69,17 @@ function getDefaultSeededCertificates() {
 function readLocalCertificates() {
   const defaults = getDefaultSeededCertificates();
   try {
-    const raw = localStorage.getItem(STORAGE_KEY);
+    let raw = localStorage.getItem(STORAGE_KEY);
+    // Non-destructive migration from legacy v4 cache if v5 isn't saved yet
+    if (!raw) {
+      for (const legacyKey of LEGACY_STORAGE_KEYS) {
+        const legacyRaw = localStorage.getItem(legacyKey);
+        if (legacyRaw) {
+          raw = legacyRaw;
+          break;
+        }
+      }
+    }
     if (!raw) return defaults;
     const parsed = JSON.parse(raw);
     if (!Array.isArray(parsed) || parsed.length === 0) return defaults;
@@ -84,7 +97,12 @@ function mergeCertificateLists(defaultsList, ...overrideLists) {
     list.forEach((item) => {
       if (!item || !item.id) return;
       const prev = map.get(item.id) || {};
-      map.set(item.id, { ...prev, ...item });
+      // Preserve BEES clean expiry wording even if legacy v4 had old text
+      const validUntil =
+        item.id === 'cert-bees' && /no expiry recorded/i.test(String(item.validUntil || ''))
+          ? 'No expiry date'
+          : item.validUntil ?? prev.validUntil ?? '';
+      map.set(item.id, { ...prev, ...item, validUntil });
     });
   });
   return Array.from(map.values())
@@ -117,6 +135,19 @@ async function hydrateLocalBlobs(list) {
       let resolvedImage = cert.image || '';
       let resolvedPdf = cert.pdfPath || '';
 
+      const rawPdfRef = cert.pdfPath || '';
+      const rawImageRef = cert.image || '';
+
+      const isCloudPersisted =
+        String(rawPdfRef).startsWith('firestore-file:') ||
+        String(rawImageRef).startsWith('firestore-file:') ||
+        String(cert.storagePath || '').startsWith('firestore-file:');
+      const isLocalOnly =
+        !isCloudPersisted &&
+        (String(rawPdfRef).startsWith('local-blob:') ||
+          String(rawImageRef).startsWith('local-blob:') ||
+          Boolean(cert.localFileBlobId));
+
       if (String(resolvedImage).startsWith('firestore-file:')) {
         resolvedImage = await resolveFirestoreFileUrl(resolvedImage, { asBlobUrl: true });
       } else if (cert.localThumbBlobId && (!resolvedImage || resolvedImage.startsWith('local-blob:'))) {
@@ -140,8 +171,12 @@ async function hydrateLocalBlobs(list) {
 
       return {
         ...cert,
+        rawPdfRef,
+        rawImageRef,
         image: resolvedImage,
         pdfPath: resolvedPdf,
+        isCloudPersisted,
+        isLocalOnly,
         missingFile: !resolvedPdf && !resolvedImage
       };
     })
@@ -157,6 +192,7 @@ export function subscribeCertificates({ includeDrafts = false, onUpdate }) {
   const emit = async () => {
     if (!active) return;
     const defaults = getDefaultSeededCertificates();
+    // Remote Firestore entries take precedence over local cache so cloud persistence is authoritative
     const merged = mergeCertificateLists(defaults, localItems, remoteItems).filter(
       (c) => includeDrafts || !remoteHiddenIds.has(c.id)
     );
@@ -197,7 +233,7 @@ export function subscribeCertificates({ includeDrafts = false, onUpdate }) {
           emit();
         },
         () => {
-          // Firestore rules not yet open; local CMS list stays realtime
+          // Fallback to local CMS list if unauthenticated/offline
         }
       );
 
@@ -210,7 +246,7 @@ export function subscribeCertificates({ includeDrafts = false, onUpdate }) {
           }
         },
         () => {
-          // Ignore if rules not yet open
+          // Ignore
         }
       );
     } catch {
@@ -230,8 +266,8 @@ export function subscribeCertificates({ includeDrafts = false, onUpdate }) {
   };
 }
 
-// Render page 1 of an uploaded PDF file to a crisp PNG Data URL directly in the browser
-export async function renderPdfFirstPageThumbnail(file, maxWidth = 1100) {
+// Render page 1 of an uploaded PDF file to a crisp WebP/PNG Data URL directly in the browser
+export async function renderPdfFirstPageThumbnail(file, maxWidth = 1000) {
   const pdfjs = await import('pdfjs-dist');
   const workerModule = await import('pdfjs-dist/build/pdf.worker.min.mjs?url');
   if (pdfjs.GlobalWorkerOptions) {
@@ -255,7 +291,7 @@ export async function renderPdfFirstPageThumbnail(file, maxWidth = 1100) {
 
   await page.render({ canvasContext: ctx, viewport }).promise;
   try {
-    return canvas.toDataURL('image/webp', 0.84);
+    return canvas.toDataURL('image/webp', 0.82);
   } catch {
     return canvas.toDataURL('image/png', 0.9);
   }
@@ -274,28 +310,27 @@ export function validateCertificateFile(file) {
 
 export function findDuplicateCertificate(list, { fileHash = '', credentialId = '', excludeId = '' }) {
   const cleanId = String(credentialId || '').trim().toLowerCase();
-  return list.find((c) => {
-    if (excludeId && c.id === excludeId) return false;
-    if (fileHash && c.fileHash && c.fileHash === fileHash) return true;
-    if (cleanId && c.credentialId && String(c.credentialId).trim().toLowerCase() === cleanId) {
-      return true;
-    }
-    return false;
-  }) || null;
-}
-
-function dataUrlToBlob(dataUrl) {
-  const [header, data] = dataUrl.split(',');
-  const mime = header.match(/:(.*?);/)?.[1] || 'image/png';
-  const binary = atob(data);
-  const arr = new Uint8Array(binary.length);
-  for (let i = 0; i < binary.length; i += 1) arr[i] = binary.charCodeAt(i);
-  return new Blob([arr], { type: mime });
+  return (
+    list.find((c) => {
+      if (excludeId && c.id === excludeId) return false;
+      if (fileHash && c.fileHash && c.fileHash === fileHash) return true;
+      if (cleanId && c.credentialId && String(c.credentialId).trim().toLowerCase() === cleanId) {
+        return true;
+      }
+      return false;
+    }) || null
+  );
 }
 
 export async function prepareAndUploadCertificateAsset(
   file,
-  { onProgress = () => {}, signal } = {}
+  {
+    onProgress = () => {},
+    signal,
+    linkedEntityId = '',
+    linkedTitle = '',
+    status = 'published'
+  } = {}
 ) {
   const err = validateCertificateFile(file);
   if (err) throw new Error(err);
@@ -312,7 +347,7 @@ export async function prepareAndUploadCertificateAsset(
   if (file.type === 'application/pdf') {
     onProgress(28);
     try {
-      thumbDataUrl = await renderPdfFirstPageThumbnail(file, 1000);
+      thumbDataUrl = await renderPdfFirstPageThumbnail(file, 960);
     } catch (pdfErr) {
       console.warn('PDF page 1 preview fallback:', pdfErr);
       thumbDataUrl = '';
@@ -320,7 +355,7 @@ export async function prepareAndUploadCertificateAsset(
     fileDataUrl = await fileToDataUrl(file);
   } else {
     onProgress(28);
-    thumbDataUrl = await compressImageToDataUrl(file, { maxWidth: 1200, quality: 0.86 });
+    thumbDataUrl = await compressImageToDataUrl(file, { maxWidth: 1200, quality: 0.85 });
     fileDataUrl = thumbDataUrl;
   }
 
@@ -336,6 +371,7 @@ export async function prepareAndUploadCertificateAsset(
   let localFileBlobId = '';
   let localThumbBlobId = '';
   let storedInCloud = false;
+  let cloudError = '';
 
   if (canUseFirestoreCloudStorage()) {
     try {
@@ -347,14 +383,19 @@ export async function prepareAndUploadCertificateAsset(
         mimeType: file.type,
         size: file.size,
         category: 'certificate',
-        onProgress: (pct) => onProgress(52 + Math.round(pct * 0.36))
+        folder: 'certificates',
+        fileHash,
+        status,
+        linkedEntityType: 'certificate',
+        linkedEntityId,
+        linkedTitle: linkedTitle || file.name,
+        onProgress: (pct) => onProgress(52 + Math.round(pct * 0.38))
       });
       storagePath = pdfPath;
 
       if (thumbDataUrl) {
         if (file.type === 'application/pdf') {
           if (thumbDataUrl.length < 240000) {
-            // Fast inline compressed WebP thumbnail (zero extra reads on public card grid)
             image = thumbDataUrl;
           } else {
             const thumbId = `cert-thumb-${stamp}-${Math.random().toString(36).slice(2, 6)}`;
@@ -364,7 +405,13 @@ export async function prepareAndUploadCertificateAsset(
               fileName: `${safeSlug}.webp`,
               mimeType: 'image/webp',
               size: thumbDataUrl.length,
-              category: 'certificate-thumb'
+              category: 'certificate-thumb',
+              folder: 'certificates',
+              status,
+              linkedEntityType: 'certificate',
+              linkedEntityId,
+              linkedTitle: linkedTitle || file.name,
+              dedupeByHash: false
             });
             thumbStoragePath = image;
           }
@@ -376,6 +423,7 @@ export async function prepareAndUploadCertificateAsset(
       onProgress(100);
     } catch (cloudErr) {
       if (cloudErr?.message === 'Upload cancelled') throw cloudErr;
+      cloudError = cloudErr?.message || 'Cloud upload failed';
       storedInCloud = false;
     }
   }
@@ -387,7 +435,11 @@ export async function prepareAndUploadCertificateAsset(
       fileName: file.name,
       size: file.size,
       mimeType: file.type,
-      category: 'certificate'
+      category: 'certificate',
+      folder: 'certificates',
+      fileHash,
+      linkedEntityId,
+      linkedTitle: linkedTitle || file.name
     });
     pdfPath = `local-blob:${localFileBlobId}`;
 
@@ -395,10 +447,11 @@ export async function prepareAndUploadCertificateAsset(
       if (file.type === 'application/pdf') {
         localThumbBlobId = `cert-thumb-${stamp}-${Math.random().toString(36).slice(2, 6)}`;
         await putLocalBlob(localThumbBlobId, thumbDataUrl, {
-          fileName: `${file.name}.thumb.png`,
+          fileName: `${file.name}.thumb.webp`,
           size: thumbDataUrl.length,
-          mimeType: 'image/png',
-          category: 'certificate-thumb'
+          mimeType: 'image/webp',
+          category: 'certificate-thumb',
+          folder: 'certificates'
         });
         image = `local-blob:${localThumbBlobId}`;
       } else {
@@ -421,12 +474,13 @@ export async function prepareAndUploadCertificateAsset(
     thumbStoragePath,
     localFileBlobId,
     localThumbBlobId,
-    storedInCloud
+    storedInCloud,
+    cloudError
   };
 }
 
 async function syncHiddenDefaultMeta(allLocalList) {
-  if (!db) return;
+  if (!canUseFirestoreCloudStorage()) return;
   try {
     const seededIds = new Set(CURATED_CERTIFICATES.map((c) => c.id));
     const hiddenIds = allLocalList
@@ -438,7 +492,7 @@ async function syncHiddenDefaultMeta(allLocalList) {
       { merge: true }
     );
   } catch {
-    // Ignore when not authenticated with Firebase Auth
+    // Ignore
   }
 }
 
@@ -447,28 +501,51 @@ export async function upsertCertificate(certData) {
   const id = certData.id || `cert-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
   const existingIdx = list.findIndex((c) => c.id === id);
 
+  // Strip transient resolved blob: URLs so raw firestore-file: or local-blob: refs are always persisted
+  const persistPdfPath =
+    String(certData.pdfPath || '').startsWith('blob:')
+      ? certData.rawPdfRef || certData.storagePath || (certData.localFileBlobId ? `local-blob:${certData.localFileBlobId}` : '')
+      : certData.pdfPath || '';
+  const persistImage =
+    String(certData.image || '').startsWith('blob:')
+      ? certData.rawImageRef || certData.thumbStoragePath || certData.storagePath || (certData.localThumbBlobId ? `local-blob:${certData.localThumbBlobId}` : '')
+      : certData.image || '';
+
   const normalized = {
     id,
     title: String(certData.title || 'Untitled Certificate').trim(),
     issuer: String(certData.issuer || 'Unknown Issuer').trim(),
-    issuerCode: String(certData.issuerCode || certData.issuer || 'CERT')
-      .replace(/[^A-Za-z0-9]/g, '')
-      .slice(0, 5)
-      .toUpperCase() || 'CERT',
+    issuerCode:
+      String(certData.issuerCode || certData.issuer || 'CERT')
+        .replace(/[^A-Za-z0-9]/g, '')
+        .slice(0, 5)
+        .toUpperCase() || 'CERT',
     accent: certData.accent || '#00ffdc',
     date: String(certData.date || new Date().getFullYear()).trim(),
     validUntil: String(certData.validUntil || '').trim(),
     credentialId: String(certData.credentialId || '').trim(),
     verifyUrl: String(certData.verifyUrl || '').trim(),
     category: certData.category || 'Cloud & AI',
-    tier: certData.tier || (certData.category === 'Award' ? 'award' : certData.category === 'Attendance' ? 'attendance' : 'verified'),
+    tier:
+      certData.tier ||
+      (certData.category === 'Award'
+        ? 'award'
+        : certData.category === 'Attendance'
+          ? 'attendance'
+          : 'verified'),
     description: String(certData.description || '').trim(),
     featured: Boolean(certData.featured),
     status: certData.status === 'draft' ? 'draft' : 'published',
-    order: typeof certData.order === 'number' ? certData.order : existingIdx >= 0 ? list[existingIdx].order : 0,
-    pdfPath: certData.pdfPath || '',
-    image: certData.image || '',
-    storagePath: certData.storagePath || '',
+    order:
+      typeof certData.order === 'number'
+        ? certData.order
+        : existingIdx >= 0
+          ? list[existingIdx].order
+          : 0,
+    fileName: certData.fileName || '',
+    pdfPath: persistPdfPath,
+    image: persistImage,
+    storagePath: certData.storagePath || (String(persistPdfPath).startsWith('firestore-file:') ? persistPdfPath : ''),
     thumbStoragePath: certData.thumbStoragePath || '',
     localFileBlobId: certData.localFileBlobId || '',
     localThumbBlobId: certData.localThumbBlobId || '',
@@ -476,7 +553,7 @@ export async function upsertCertificate(certData) {
     fileSize: Number(certData.fileSize || 0),
     fileMimeType: certData.fileMimeType || '',
     focalPoint: certData.focalPoint || '50% 50%',
-    missingFile: !certData.pdfPath && !certData.image && !certData.localFileBlobId && !certData.localThumbBlobId,
+    missingFile: !persistPdfPath && !persistImage && !certData.localFileBlobId && !certData.localThumbBlobId,
     updatedAt: new Date().toISOString()
   };
 
@@ -485,7 +562,6 @@ export async function upsertCertificate(certData) {
     nextList = [...list];
     nextList[existingIdx] = { ...nextList[existingIdx], ...normalized };
   } else {
-    // Shift existing orders down if inserted at top (order === 0)
     const shifted = list.map((item, i) => ({
       ...item,
       order: typeof item.order === 'number' ? item.order + 1 : i + 1
@@ -497,10 +573,19 @@ export async function upsertCertificate(certData) {
   broadcastCertificates();
 
   let savedToFirestore = false;
-  if (db) {
+  if (canUseFirestoreCloudStorage()) {
     try {
       await setDoc(doc(db, COLLECTION_NAME, id), normalized, { merge: true });
       await syncHiddenDefaultMeta(nextList);
+      if (normalized.storagePath && String(normalized.storagePath).startsWith('firestore-file:')) {
+        await updateFirestoreFileMeta(normalized.storagePath, {
+          folder: 'certificates',
+          status: normalized.status,
+          linkedEntityType: 'certificate',
+          linkedEntityId: normalized.id,
+          linkedTitle: normalized.title
+        });
+      }
       savedToFirestore = true;
     } catch {
       savedToFirestore = false;
@@ -511,10 +596,126 @@ export async function upsertCertificate(certData) {
     type: 'certificate',
     action: existingIdx >= 0 ? 'Updated certificate' : 'Uploaded certificate',
     target: normalized.title,
-    detail: `${normalized.status} · ${normalized.issuer}`
+    detail: `${normalized.status} · ${normalized.issuer} · ${savedToFirestore ? 'Cloud Persisted' : 'Local Only'}`
   });
 
-  return { ok: true, savedToFirestore, certificate: normalized };
+  return {
+    ok: true,
+    savedToFirestore,
+    storedInCloud: savedToFirestore && !String(normalized.pdfPath).startsWith('local-blob:'),
+    certificate: normalized
+  };
+}
+
+// Migrate any locally saved (IndexedDB / localStorage) certificates straight into Firestore Cloud without duplicates
+export async function migrateLocalCertificatesToCloud({ onProgress = () => {} } = {}) {
+  if (!canUseFirestoreCloudStorage()) {
+    throw new Error('Verify your admin email (nadhil564@gmail.com) before syncing local uploads to Cloud.');
+  }
+
+  const list = readLocalCertificates();
+  const candidates = list.filter(
+    (c) =>
+      String(c.pdfPath || '').startsWith('local-blob:') ||
+      String(c.image || '').startsWith('local-blob:') ||
+      Boolean(c.localFileBlobId)
+  );
+
+  let migratedFiles = 0;
+  let syncedRecords = 0;
+  const errors = [];
+
+  for (let i = 0; i < candidates.length; i += 1) {
+    const cert = candidates[i];
+    onProgress(Math.round(((i + 0.2) / Math.max(1, candidates.length)) * 100));
+    try {
+      let nextPdf = cert.pdfPath || '';
+      let nextImage = cert.image || '';
+      let nextStorage = cert.storagePath || '';
+      let nextThumbStorage = cert.thumbStoragePath || '';
+      let oldFileBlobId = cert.localFileBlobId || '';
+      let oldThumbBlobId = cert.localThumbBlobId || '';
+
+      if (oldFileBlobId) {
+        const rec = await getLocalBlob(oldFileBlobId);
+        if (rec?.dataUrl) {
+          const fileId = `cert-mig-${cert.id}-${Date.now()}`;
+          nextPdf = await uploadDataUrlToFirestore({
+            fileId,
+            dataUrl: rec.dataUrl,
+            fileName: cert.fileName || rec.fileName || `${cert.id}.pdf`,
+            mimeType: cert.fileMimeType || rec.mimeType || 'application/pdf',
+            size: cert.fileSize || rec.size || rec.dataUrl.length,
+            category: 'certificate',
+            folder: 'certificates',
+            fileHash: cert.fileHash || rec.fileHash || '',
+            status: cert.status || 'published',
+            linkedEntityType: 'certificate',
+            linkedEntityId: cert.id,
+            linkedTitle: cert.title
+          });
+          nextStorage = nextPdf;
+          migratedFiles += 1;
+        }
+      }
+
+      if (oldThumbBlobId && oldThumbBlobId !== oldFileBlobId) {
+        const thumbRec = await getLocalBlob(oldThumbBlobId);
+        if (thumbRec?.dataUrl) {
+          if (thumbRec.dataUrl.length < 240000) {
+            nextImage = thumbRec.dataUrl;
+          } else {
+            const thumbId = `cert-thumb-mig-${cert.id}-${Date.now()}`;
+            nextImage = await uploadDataUrlToFirestore({
+              fileId: thumbId,
+              dataUrl: thumbRec.dataUrl,
+              fileName: `${cert.id}.webp`,
+              mimeType: 'image/webp',
+              size: thumbRec.dataUrl.length,
+              category: 'certificate-thumb',
+              folder: 'certificates',
+              status: cert.status || 'published',
+              linkedEntityType: 'certificate',
+              linkedEntityId: cert.id,
+              linkedTitle: cert.title,
+              dedupeByHash: false
+            });
+            nextThumbStorage = nextImage;
+          }
+        }
+      } else if (oldThumbBlobId === oldFileBlobId && nextPdf) {
+        nextImage = nextPdf;
+      }
+
+      const res = await upsertCertificate({
+        ...cert,
+        pdfPath: nextPdf,
+        image: nextImage,
+        storagePath: nextStorage,
+        thumbStoragePath: nextThumbStorage,
+        localFileBlobId: '',
+        localThumbBlobId: ''
+      });
+
+      if (res.savedToFirestore) {
+        syncedRecords += 1;
+        if (oldFileBlobId) await deleteLocalBlob(oldFileBlobId).catch(() => {});
+        if (oldThumbBlobId && oldThumbBlobId !== oldFileBlobId) {
+          await deleteLocalBlob(oldThumbBlobId).catch(() => {});
+        }
+      }
+    } catch (err) {
+      errors.push(`${cert.title}: ${err?.message || 'Migration failed'}`);
+    }
+  }
+
+  onProgress(100);
+  return {
+    totalCandidates: candidates.length,
+    migratedFiles,
+    syncedRecords,
+    errors
+  };
 }
 
 export async function reorderCertificates(orderedIds) {
@@ -536,7 +737,7 @@ export async function reorderCertificates(orderedIds) {
   writeLocalCertificates(next);
   broadcastCertificates();
 
-  if (db) {
+  if (canUseFirestoreCloudStorage()) {
     for (const item of next) {
       try {
         await setDoc(doc(db, COLLECTION_NAME, item.id), { order: item.order }, { merge: true });
@@ -554,7 +755,6 @@ export async function reorderCertificates(orderedIds) {
   return next;
 }
 
-// Soft remove from list immediately (enables Undo toast) and clean up storage only after Undo expires
 export async function removeCertificateRecord(cert) {
   const isDefaultSeeded = CURATED_CERTIFICATES.some((c) => c.id === cert.id);
   const raw = (() => {
@@ -568,7 +768,6 @@ export async function removeCertificateRecord(cert) {
 
   let next;
   if (isDefaultSeeded) {
-    // Store tombstone so seeded default stays deleted across reloads
     next = [
       ...raw.filter((c) => c.id !== cert.id),
       { id: cert.id, deleted: true, updatedAt: new Date().toISOString() }
@@ -579,16 +778,20 @@ export async function removeCertificateRecord(cert) {
   writeLocalCertificates(next);
   broadcastCertificates();
 
-  if (db) {
+  if (canUseFirestoreCloudStorage()) {
     try {
       if (isDefaultSeeded) {
-        await setDoc(doc(db, COLLECTION_NAME, cert.id), { id: cert.id, status: 'draft', deleted: true }, { merge: true });
+        await setDoc(
+          doc(db, COLLECTION_NAME, cert.id),
+          { id: cert.id, status: 'draft', deleted: true },
+          { merge: true }
+        );
       } else {
         await deleteDoc(doc(db, COLLECTION_NAME, cert.id));
       }
       await syncHiddenDefaultMeta(next);
     } catch {
-      // Ignore if rules not deployed
+      // Ignore
     }
   }
 
@@ -637,7 +840,7 @@ export async function restoreCertificateRecord(cert) {
   writeLocalCertificates(next);
   broadcastCertificates();
 
-  if (db) {
+  if (canUseFirestoreCloudStorage()) {
     try {
       await setDoc(doc(db, COLLECTION_NAME, cert.id), restored, { merge: true });
       await syncHiddenDefaultMeta(next);

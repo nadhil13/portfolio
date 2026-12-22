@@ -74,7 +74,7 @@ const Header = () => {
             className="fixed top-0 left-0 w-full z-50 pointer-events-none"
           >
             {/* Drop Shadow Gradient Animated */}
-            {!isScrolled && (
+            {!isScrolled && !isMenuOpen && (
               <div
                 className="pointer-events-none absolute left-0 right-0 z-10"
                 style={{
@@ -99,11 +99,11 @@ const Header = () => {
                   : "bg-[#11142F]"
                 }`}
               style={{
-                WebkitClipPath: CLIP_PATH,
-                clipPath: CLIP_PATH,
-                ...(isScrolled
+                WebkitClipPath: isMenuOpen ? 'none' : CLIP_PATH,
+                clipPath: isMenuOpen ? 'none' : CLIP_PATH,
+                ...(isScrolled || isMenuOpen
                   ? {
-                      backgroundColor: "rgba(17, 20, 47, 0.71)",
+                      backgroundColor: isMenuOpen ? "rgba(11, 17, 36, 0.97)" : "rgba(17, 20, 47, 0.71)",
                       backdropFilter: "blur(7px) saturate(180%)",
                       WebkitBackdropFilter: "blur(7px) saturate(180%)",
                       border: "1px solid rgba(255,255,255,0.125)"

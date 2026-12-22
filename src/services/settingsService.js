@@ -1,6 +1,6 @@
 import { doc, onSnapshot, setDoc } from 'firebase/firestore';
 import { db } from '../lib/firebase';
-import { putLocalBlob, getLocalBlob, fileToDataUrl } from './localMediaStore';
+import { putLocalBlob, getLocalBlob, fileToDataUrl, computeFileSha256 } from './localMediaStore';
 import {
   canUseFirestoreCloudStorage,
   uploadDataUrlToFirestore,
@@ -185,7 +185,8 @@ export async function uploadNewCv(file, onProgress = () => {}) {
   }
 
   const fileName = file.name || 'CV_Muhammad_Nadhil_Arsy_Al-Wafi.pdf';
-  onProgress(20);
+  onProgress(15);
+  const fileHash = await computeFileSha256(file);
   const dataUrl = await fileToDataUrl(file);
   onProgress(40);
 
@@ -203,6 +204,12 @@ export async function uploadNewCv(file, onProgress = () => {}) {
         mimeType: 'application/pdf',
         size: file.size,
         category: 'cv',
+        folder: 'cv',
+        fileHash,
+        status: 'published',
+        linkedEntityType: 'settings',
+        linkedEntityId: 'cv',
+        linkedTitle: fileName,
         onProgress: (pct) => onProgress(40 + Math.round(pct * 0.6))
       });
       storedInCloud = true;
@@ -216,7 +223,9 @@ export async function uploadNewCv(file, onProgress = () => {}) {
       fileName,
       size: file.size,
       mimeType: file.type,
-      category: 'cv'
+      category: 'cv',
+      folder: 'cv',
+      fileHash
     });
     cvLocalBlobId = LOCAL_CV_BLOB_ID;
     cvUrl = `local-blob:${LOCAL_CV_BLOB_ID}`;
@@ -226,6 +235,8 @@ export async function uploadNewCv(file, onProgress = () => {}) {
   const res = await saveSiteSettings({
     cvUrl,
     cvFileName: fileName,
+    cvSize: file.size,
+    cvFileHash: fileHash,
     cvLocalBlobId,
     cvUpdatedAt: new Date().toISOString()
   });

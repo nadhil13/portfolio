@@ -2,6 +2,8 @@ import React, { createContext, useContext, useState, useEffect, useCallback } fr
 import {
   onAuthStateChanged,
   signInWithEmailAndPassword,
+  sendEmailVerification,
+  reload as reloadFirebaseUser,
   signOut as firebaseSignOut
 } from 'firebase/auth';
 import { auth } from '../lib/firebase';
@@ -320,6 +322,63 @@ export const AdminProvider = ({ children }) => {
     });
   };
 
+  // Official Firebase Auth free-tier email verification for owner account
+  const sendVerificationEmail = async () => {
+    if (!auth?.currentUser) {
+      throw new Error('Sign in with your Firebase Auth Email & Password first to send a verification email.');
+    }
+    const emailLower = String(auth.currentUser.email || '').toLowerCase();
+    if (emailLower !== ADMIN_ALLOWED_EMAIL) {
+      throw new Error('Verification is restricted to the administrator account.');
+    }
+    if (auth.currentUser.emailVerified) {
+      return { alreadyVerified: true, message: 'Email is already verified.' };
+    }
+    try {
+      await sendEmailVerification(auth.currentUser);
+      await logActivity({
+        type: 'auth',
+        action: 'Sent verification email',
+        target: auth.currentUser.email,
+        detail: 'Firebase Auth email verification requested'
+      });
+      return {
+        alreadyVerified: false,
+        message: `Verification link sent to ${auth.currentUser.email}. Open your inbox (check Spam if needed), click the link, then click "Verify & Refresh Session".`
+      };
+    } catch (err) {
+      if (err?.code === 'auth/too-many-requests') {
+        throw new Error('A verification email was already sent recently. Check your inbox/Spam or wait 1 minute.');
+      }
+      throw new Error(err?.message || 'Unable to send verification email.');
+    }
+  };
+
+  const refreshVerificationStatus = async () => {
+    if (!auth?.currentUser) {
+      throw new Error('No active Firebase Auth session to refresh. Sign in with Email & Password.');
+    }
+    await reloadFirebaseUser(auth.currentUser);
+    await auth.currentUser.getIdToken(true);
+    const verified = Boolean(auth.currentUser.emailVerified);
+    setAdminUser((prev) => ({
+      ...(prev || {}),
+      email: auth.currentUser.email,
+      uid: auth.currentUser.uid,
+      displayName: auth.currentUser.displayName || 'Muhammad Nadhil Arsy Al-Wafi',
+      emailVerified: verified
+    }));
+    if (verified) {
+      await logActivity({
+        type: 'auth',
+        action: 'Email verified',
+        target: auth.currentUser.email,
+        detail: 'Cloud Firestore Spark writes unlocked'
+      });
+    }
+    return { emailVerified: verified };
+  };
+
   const getSessionTimeRemaining = () => {
     if (!isAuthenticated) return 0;
     if (authMode === 'firebase') return 60;
@@ -338,6 +397,8 @@ export const AdminProvider = ({ children }) => {
         lockoutTime,
         login,
         logout,
+        sendVerificationEmail,
+        refreshVerificationStatus,
         getSessionTimeRemaining
       }}
     >

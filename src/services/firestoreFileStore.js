@@ -3,21 +3,49 @@ import {
   doc,
   getDoc,
   getDocs,
+  onSnapshot,
+  query,
+  where,
   setDoc,
+  updateDoc,
   deleteDoc
 } from 'firebase/firestore';
 import { db, auth } from '../lib/firebase';
 import { putLocalBlob, getLocalBlob, deleteLocalBlob } from './localMediaStore';
 
-// Free-tier Firestore Spark file store (ZERO Firebase Storage / Blaze plan needed).
-// Splits base64 payloads into <= 520 KB chunks so any PDF/image up to 5 MB fits well
+// 100% Free-tier Firestore Spark file store (ZERO Firebase Storage / Blaze billing required).
+// Splits base64 payloads into <= 520 KB chunks so any PDF/image up to 5 MB fits safely
 // below Firestore's 1 MiB per-document limit, and caches downloads in IndexedDB.
 
-export const MAX_SPARK_FILE_BYTES = 5 * 1024 * 1024; // 5 MB
-const CHUNK_CHAR_SIZE = 520000; // ~520 KB ASCII per Firestore doc (safe margin under 1 MiB)
-const COLLECTION_NAME = 'portfolio_files';
+export const MAX_SPARK_FILE_BYTES = 5 * 1024 * 1024; // 5 MB max per file
+export const CHUNK_CHAR_SIZE = 520000; // ~520 KB ASCII per Firestore doc (safe under 1 MiB)
+export const SPARK_FREE_LIMITS = {
+  maxFileBytes: MAX_SPARK_FILE_BYTES,
+  maxFileMb: 5,
+  chunkChars: CHUNK_CHAR_SIZE,
+  maxFirestoreDocKiB: 1024,
+  sparkStorageGib: 1,
+  dailyFreeReads: 50000,
+  dailyFreeWrites: 20000
+};
 
+export const MEDIA_FOLDERS = [
+  { id: 'certificates', label: 'Certificates' },
+  { id: 'project-covers', label: 'Project Covers' },
+  { id: 'cv', label: 'CV' },
+  { id: 'other', label: 'Other' }
+];
+
+const COLLECTION_NAME = 'portfolio_files';
 const blobUrlCache = new Map();
+
+export function mapCategoryToFolder(category = '') {
+  const c = String(category || '').toLowerCase();
+  if (c.includes('cert')) return 'certificates';
+  if (c.includes('cover') || c.includes('project')) return 'project-covers';
+  if (c === 'cv' || c.includes('cv')) return 'cv';
+  return 'other';
+}
 
 function dataUrlToBlobUrl(dataUrl, fallbackMime = 'application/octet-stream') {
   try {
@@ -42,45 +70,180 @@ export function canUseFirestoreCloudStorage() {
   );
 }
 
+export async function findFirestoreFileByHash(fileHash) {
+  if (!db || !fileHash) return null;
+  try {
+    const q = query(collection(db, COLLECTION_NAME), where('fileHash', '==', fileHash));
+    const snap = await getDocs(q);
+    if (snap.empty) return null;
+    const first = snap.docs[0];
+    return { id: first.id, ...first.data() };
+  } catch {
+    return null;
+  }
+}
+
+export async function listFirestoreFiles() {
+  if (!db) return [];
+  try {
+    const snap = await getDocs(collection(db, COLLECTION_NAME));
+    return snap.docs
+      .map((d) => {
+        const data = d.data();
+        return {
+          id: d.id,
+          ref: `firestore-file:${d.id}`,
+          fileName: data.fileName || d.id,
+          folder: data.folder || mapCategoryToFolder(data.category),
+          category: data.category || 'other',
+          mimeType: data.mimeType || 'application/octet-stream',
+          size: Number(data.size || 0),
+          fileHash: data.fileHash || '',
+          totalChunks: Number(data.totalChunks || 1),
+          status: data.status || 'published',
+          linkedEntityType: data.linkedEntityType || '',
+          linkedEntityId: data.linkedEntityId || '',
+          linkedTitle: data.linkedTitle || '',
+          createdAt: data.createdAt || data.updatedAt || '',
+          updatedAt: data.updatedAt || ''
+        };
+      })
+      .sort((a, b) => new Date(b.updatedAt || 0) - new Date(a.updatedAt || 0));
+  } catch {
+    return [];
+  }
+}
+
+export function subscribeFirestoreFiles(onUpdate) {
+  if (!db) {
+    onUpdate([]);
+    return () => {};
+  }
+  return onSnapshot(
+    collection(db, COLLECTION_NAME),
+    (snap) => {
+      const list = snap.docs
+        .map((d) => {
+          const data = d.data();
+          return {
+            id: d.id,
+            ref: `firestore-file:${d.id}`,
+            fileName: data.fileName || d.id,
+            folder: data.folder || mapCategoryToFolder(data.category),
+            category: data.category || 'other',
+            mimeType: data.mimeType || 'application/octet-stream',
+            size: Number(data.size || 0),
+            fileHash: data.fileHash || '',
+            totalChunks: Number(data.totalChunks || 1),
+            status: data.status || 'published',
+            linkedEntityType: data.linkedEntityType || '',
+            linkedEntityId: data.linkedEntityId || '',
+            linkedTitle: data.linkedTitle || '',
+            createdAt: data.createdAt || data.updatedAt || '',
+            updatedAt: data.updatedAt || ''
+          };
+        })
+        .sort((a, b) => new Date(b.updatedAt || 0) - new Date(a.updatedAt || 0));
+      onUpdate(list);
+    },
+    () => {
+      onUpdate([]);
+    }
+  );
+}
+
+export async function updateFirestoreFileMeta(refOrId, patch) {
+  if (!canUseFirestoreCloudStorage() || !refOrId) return false;
+  const fileId = String(refOrId).replace('firestore-file:', '');
+  if (!fileId) return false;
+  try {
+    await updateDoc(doc(db, COLLECTION_NAME, fileId), {
+      ...patch,
+      updatedAt: new Date().toISOString()
+    });
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 export async function uploadDataUrlToFirestore({
   fileId,
   dataUrl,
   fileName,
   mimeType,
   size = 0,
-  category = 'asset',
+  category = 'other',
+  folder = '',
+  fileHash = '',
+  status = 'published',
+  linkedEntityType = '',
+  linkedEntityId = '',
+  linkedTitle = '',
+  dedupeByHash = true,
   onProgress = () => {}
 }) {
   if (!canUseFirestoreCloudStorage()) {
-    throw new Error('Firebase Auth admin session required for Firestore cloud upload.');
+    throw new Error('Verified Firebase Auth admin session (nadhil564@gmail.com) is required for cloud upload.');
   }
 
   const raw = String(dataUrl || '');
+  if (!raw) throw new Error('File payload is empty.');
+
+  // Base64 size guard (~1.37x raw bytes); 5 MB raw ~ 6.9 MB base64
+  if (size > MAX_SPARK_FILE_BYTES || raw.length > 7_400_000) {
+    throw new Error('File exceeds the 5 MB free-tier Firestore Spark limit.');
+  }
+
+  const resolvedFolder = folder || mapCategoryToFolder(category);
+  const nowIso = new Date().toISOString();
+
+  // Deduplicate identical cloud uploads by SHA-256 hash when requested
+  if (dedupeByHash && fileHash) {
+    const existing = await findFirestoreFileByHash(fileHash);
+    if (existing?.id) {
+      await updateFirestoreFileMeta(existing.id, {
+        folder: resolvedFolder,
+        status: status || existing.status || 'published',
+        ...(linkedEntityType ? { linkedEntityType } : {}),
+        ...(linkedEntityId ? { linkedEntityId } : {}),
+        ...(linkedTitle ? { linkedTitle } : {})
+      });
+      onProgress(100);
+      return `firestore-file:${existing.id}`;
+    }
+  }
+
   const totalChunks = Math.max(1, Math.ceil(raw.length / CHUNK_CHAR_SIZE));
+  const baseDoc = {
+    id: fileId,
+    fileName: fileName || fileId,
+    folder: resolvedFolder,
+    category,
+    mimeType: mimeType || 'application/octet-stream',
+    size: Number(size || raw.length),
+    fileHash: fileHash || '',
+    status: status || 'published',
+    linkedEntityType: linkedEntityType || '',
+    linkedEntityId: linkedEntityId || '',
+    linkedTitle: linkedTitle || '',
+    totalChunks,
+    chunkSize: CHUNK_CHAR_SIZE,
+    createdAt: nowIso,
+    updatedAt: nowIso
+  };
 
   if (totalChunks === 1) {
     onProgress(70);
     await setDoc(doc(db, COLLECTION_NAME, fileId), {
-      id: fileId,
-      fileName: fileName || fileId,
-      mimeType: mimeType || 'application/octet-stream',
-      size,
-      category,
-      totalChunks: 1,
-      inlineData: raw,
-      updatedAt: new Date().toISOString()
+      ...baseDoc,
+      inlineData: raw
     });
     onProgress(100);
   } else {
     await setDoc(doc(db, COLLECTION_NAME, fileId), {
-      id: fileId,
-      fileName: fileName || fileId,
-      mimeType: mimeType || 'application/octet-stream',
-      size,
-      category,
-      totalChunks,
-      inlineData: '',
-      updatedAt: new Date().toISOString()
+      ...baseDoc,
+      inlineData: ''
     });
 
     for (let i = 0; i < totalChunks; i += 1) {
@@ -94,9 +257,16 @@ export async function uploadDataUrlToFirestore({
     onProgress(100);
   }
 
-  // Cache locally in IndexedDB as well so repeat reads on this browser cost 0 Firestore reads
+  // Cache locally in IndexedDB under fs-cache-* so repeat reads cost 0 Firestore reads
   try {
-    await putLocalBlob(`fs-cache-${fileId}`, raw, { fileName, mimeType, size, category });
+    await putLocalBlob(`fs-cache-${fileId}`, raw, {
+      fileName,
+      mimeType,
+      size,
+      category: 'fs-cache',
+      folder: resolvedFolder,
+      fileHash
+    });
   } catch {
     // Ignore IDB quota issues
   }
@@ -114,7 +284,7 @@ export async function resolveFirestoreFileUrl(refString, { asBlobUrl = true } = 
     return blobUrlCache.get(fileId);
   }
 
-  // 1. Check local IndexedDB cache first (0 Firestore reads)
+  // 1. Check local IndexedDB read cache first (0 Firestore reads)
   try {
     const cached = await getLocalBlob(`fs-cache-${fileId}`);
     if (cached?.dataUrl) {
@@ -152,7 +322,9 @@ export async function resolveFirestoreFileUrl(refString, { asBlobUrl = true } = 
         fileName: meta.fileName,
         mimeType: meta.mimeType,
         size: meta.size,
-        category: meta.category
+        category: 'fs-cache',
+        folder: meta.folder || mapCategoryToFolder(meta.category),
+        fileHash: meta.fileHash || ''
       });
     } catch {
       // Ignore cache failure
@@ -167,8 +339,12 @@ export async function resolveFirestoreFileUrl(refString, { asBlobUrl = true } = 
   }
 }
 
+export async function getFirestoreFileRawDataUrl(refString) {
+  return resolveFirestoreFileUrl(refString, { asBlobUrl: false });
+}
+
 export async function deleteFirestoreFile(refString) {
-  if (!refString || !String(refString).startsWith('firestore-file:')) return;
+  if (!refString || !String(refString).startsWith('firestore-file:')) return false;
   const fileId = String(refString).replace('firestore-file:', '');
 
   blobUrlCache.delete(fileId);
@@ -178,7 +354,7 @@ export async function deleteFirestoreFile(refString) {
     // Ignore
   }
 
-  if (!canUseFirestoreCloudStorage()) return;
+  if (!canUseFirestoreCloudStorage()) return false;
 
   try {
     const chunksSnap = await getDocs(collection(db, COLLECTION_NAME, fileId, 'chunks'));
@@ -186,7 +362,8 @@ export async function deleteFirestoreFile(refString) {
       await deleteDoc(chunkDoc.ref);
     }
     await deleteDoc(doc(db, COLLECTION_NAME, fileId));
+    return true;
   } catch {
-    // Ignore cleanup errors
+    return false;
   }
 }

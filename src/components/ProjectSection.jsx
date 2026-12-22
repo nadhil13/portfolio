@@ -838,84 +838,60 @@ const CertificatePreviewModal = ({ certificate, onClose }) => {
 };
 
 // ===================================
-// TECH STACK ICON TILE (Icon centered on top, name below; hover/focus/tap reveals usage proof popover)
+// TECH STACK ICON TILE (Icon centered on top, name below; hover/focus/tap updates non-overlapping Usage Inspector Bar)
 // ===================================
-const TechStackTile = ({ tech, index, placement = 'bottom', isActive, onHover, onPin, onKeyboardFocus }) => {
-  const mobileAlignClass = index % 2 === 0 ? 'left-0' : 'right-0';
-  const verticalClass = placement === 'top' ? 'bottom-full mb-2.5' : 'top-full mt-2.5';
-  const enterY = placement === 'top' ? 6 : -6;
-  return (
-    <div className={`relative ${isActive ? 'z-50' : 'z-0'}`}>
-      <motion.button
-        type="button"
-        initial={{ opacity: 0, y: 18, scale: 0.94 }}
-        animate={{ opacity: 1, y: 0, scale: 1 }}
-        transition={{
-          type: 'spring',
-          stiffness: 110,
-          damping: 19,
-          mass: 0.9,
-          delay: Math.min(index * 0.04, 0.35)
-        }}
-        whileHover={{ y: -4 }}
-        onClick={(e) => {
-          e.stopPropagation();
-          onPin(tech.name);
-        }}
-        onPointerEnter={(e) => {
-          if (e.pointerType === 'mouse') onHover(tech.name);
-        }}
-        onPointerLeave={(e) => {
-          if (e.pointerType === 'mouse') onHover(null);
-        }}
-        onFocus={(e) => {
-          if (e.currentTarget.matches(':focus-visible')) {
-            onKeyboardFocus(tech.name);
-          }
-        }}
-        onBlur={() => onKeyboardFocus(null)}
-        onKeyDown={(e) => {
-          if (e.key === 'Escape') {
-            onHover(null);
-            onPin(null);
-            onKeyboardFocus(null);
-          }
-        }}
-        aria-expanded={isActive}
-        className={`group w-full flex flex-col items-center justify-center gap-3 p-4 min-h-[108px] rounded-xl bg-slate-900/75 border transition-all duration-200 focus:outline-none focus-visible:ring-2 focus-visible:ring-[#00ffdc] ${
-          isActive
-            ? 'border-[#00ffdc]/60 bg-[#0f1c38]/90 shadow-[0_0_16px_rgba(0,255,220,0.18)]'
-            : 'border-slate-800 hover:border-cyan-400/45 hover:bg-slate-800/60'
-        }`}
-      >
-        <div className="text-4xl transition-transform duration-200 group-hover:scale-110">
-          {tech.icon}
-        </div>
-        <span className="text-xs sm:text-sm font-medium text-slate-200 group-hover:text-white text-center leading-tight">
-          {tech.name}
-        </span>
-      </motion.button>
-
-      <AnimatePresence>
-        {isActive && (
-          <motion.div
-            role="tooltip"
-            initial={{ opacity: 0, y: enterY, scale: 0.96 }}
-            animate={{ opacity: 1, y: 0, scale: 1 }}
-            exit={{ opacity: 0, y: enterY, scale: 0.96 }}
-            transition={{ duration: 0.16 }}
-            className={`absolute ${mobileAlignClass} sm:left-1/2 sm:right-auto sm:-translate-x-1/2 ${verticalClass} z-50 w-56 sm:w-64 max-w-[calc(100vw-3rem)] p-3.5 rounded-xl bg-[#070d1f] border border-[#00ffdc]/65 shadow-[0_18px_40px_rgba(0,0,0,0.92)] pointer-events-none text-left`}
-          >
-            <p className="font-cascadia text-[11px] font-bold text-[#00ffdc] mb-1">
-              Used in
-            </p>
-            <p className="text-xs text-slate-100 leading-relaxed">{tech.proof}</p>
-          </motion.div>
-        )}
-      </AnimatePresence>
+const TechStackTile = ({ tech, index, isActive, onHover, onPin, onKeyboardFocus }) => (
+  <motion.button
+    type="button"
+    initial={{ opacity: 0, y: 18, scale: 0.94 }}
+    animate={{ opacity: 1, y: 0, scale: 1 }}
+    transition={{
+      type: 'spring',
+      stiffness: 110,
+      damping: 19,
+      mass: 0.9,
+      delay: Math.min(index * 0.04, 0.35)
+    }}
+    whileHover={{ y: -4 }}
+    onClick={(e) => {
+      e.stopPropagation();
+      onPin(tech.name);
+    }}
+    onPointerEnter={(e) => {
+      if (e.pointerType === 'mouse') onHover(tech.name);
+    }}
+    onPointerLeave={(e) => {
+      if (e.pointerType === 'mouse') onHover(null);
+    }}
+    onFocus={(e) => {
+      if (e.currentTarget.matches(':focus-visible')) {
+        onKeyboardFocus(tech.name);
+      }
+    }}
+    onBlur={() => onKeyboardFocus(null)}
+    onKeyDown={(e) => {
+      if (e.key === 'Escape') {
+        onHover(null);
+        onPin(null);
+        onKeyboardFocus(null);
+      }
+    }}
+    aria-pressed={isActive}
+    aria-describedby="tech-stack-usage-inspector"
+    className={`group w-full flex flex-col items-center justify-center gap-3 p-4 min-h-[108px] rounded-xl bg-slate-900/75 border transition-all duration-200 focus:outline-none focus-visible:ring-2 focus-visible:ring-[#00ffdc] ${
+      isActive
+        ? 'border-[#00ffdc]/70 bg-[#0f1c38]/95 shadow-[0_0_16px_rgba(0,255,220,0.2)]'
+        : 'border-slate-800 hover:border-cyan-400/45 hover:bg-slate-800/60'
+    }`}
+  >
+    <div className="text-4xl transition-transform duration-200 group-hover:scale-110">
+      {tech.icon}
     </div>
-  );
-};
+    <span className="text-xs sm:text-sm font-medium text-slate-200 group-hover:text-white text-center leading-tight">
+      {tech.name}
+    </span>
+  </motion.button>
+);
 
 // ===================================
 // MAIN PORTFOLIO SHOWCASE
@@ -1070,6 +1046,15 @@ function ProjectSection({ onStatsChange }) {
       window.removeEventListener('keydown', handleEsc);
     };
   }, [pinnedTech]);
+
+  const activeTechMeta = useMemo(() => {
+    if (!activeTechTooltip) return null;
+    for (const [category, techs] of Object.entries(VERIFIED_TECH_STACK)) {
+      const found = techs.find((t) => t.name === activeTechTooltip);
+      if (found) return { ...found, category };
+    }
+    return null;
+  }, [activeTechTooltip]);
 
   const handlePinTech = useCallback((techName) => {
     if (!techName) {
@@ -1340,37 +1325,80 @@ function ProjectSection({ onStatsChange }) {
                 </div>
               )}
 
-              {/* TAB 3: ICON-TILE TECH STACK WITH HOVER / FOCUS / TAP USAGE PROOF POPOVER */}
+              {/* TAB 3: ICON-TILE TECH STACK WITH NON-OVERLAPPING STICKY USAGE INSPECTOR BAR */}
               {activeTab === 'Tech Stack' && (
-                <div className="max-w-5xl mx-auto space-y-9 pb-10">
-                  <p className="text-xs font-cascadia text-slate-200 text-center pb-2">
-                    Hover, focus, or tap any technology tile to inspect real project and credential usage.
-                  </p>
-                  {Object.entries(VERIFIED_TECH_STACK).map(([category, techs], catIdx, arr) => {
-                    const hasActiveInCategory = techs.some((t) => t.name === activeTechTooltip);
-                    const popoverPlacement = catIdx === arr.length - 1 ? 'top' : 'bottom';
-                    return (
-                      <div key={category} className={`relative ${hasActiveInCategory ? 'z-40' : 'z-0'}`}>
-                        <h3 className="text-xl font-bold text-cyan-300 mb-4 border-b-2 border-slate-800 pb-2">
-                          {category}
-                        </h3>
-                        <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 gap-4 sm:gap-5">
-                          {techs.map((tech, idx) => (
-                            <TechStackTile
-                              key={tech.name}
-                              tech={tech}
-                              index={idx}
-                              placement={popoverPlacement}
-                              isActive={activeTechTooltip === tech.name}
-                              onHover={setHoveredTech}
-                              onPin={handlePinTech}
-                              onKeyboardFocus={setFocusedTech}
-                            />
-                          ))}
+                <div className="max-w-5xl mx-auto space-y-8 pb-4">
+                  {/* Dedicated sticky usage detail bar: zero overlap with instruction text, headings, or tiles below on desktop & mobile */}
+                  <div
+                    id="tech-stack-usage-inspector"
+                    role="status"
+                    aria-live="polite"
+                    onClick={(e) => e.stopPropagation()}
+                    className={`sticky top-[88px] z-30 min-h-[76px] rounded-2xl border px-4 py-3.5 backdrop-blur-md transition-colors duration-200 flex items-center justify-between gap-3 ${
+                      activeTechMeta
+                        ? 'bg-[#070d1f]/95 border-[#00ffdc]/60 shadow-[0_12px_30px_rgba(0,0,0,0.65)]'
+                        : 'bg-[#080f22]/90 border-white/10'
+                    }`}
+                  >
+                    {activeTechMeta ? (
+                      <div className="flex items-start sm:items-center gap-3 min-w-0 flex-1">
+                        <div className="w-10 h-10 rounded-xl bg-[#0e1938] border border-cyan-400/35 flex items-center justify-center text-2xl flex-shrink-0">
+                          {activeTechMeta.icon}
                         </div>
+                        <div className="min-w-0 flex-1">
+                          <div className="flex flex-wrap items-center gap-2">
+                            <span className="text-sm font-bold text-white">
+                              {activeTechMeta.name}
+                            </span>
+                            <span className="font-cascadia text-[10px] uppercase tracking-wider px-2 py-0.5 rounded bg-cyan-500/15 border border-cyan-400/35 text-[#00ffdc]">
+                              {activeTechMeta.category}
+                            </span>
+                            <span className="font-cascadia text-[11px] text-cyan-200">
+                              Used in
+                            </span>
+                          </div>
+                          <p className="text-xs sm:text-sm text-slate-100 leading-snug mt-0.5 break-words">
+                            {activeTechMeta.proof}
+                          </p>
+                        </div>
+                        {pinnedTech && (
+                          <button
+                            type="button"
+                            onClick={() => setPinnedTech(null)}
+                            aria-label="Clear selected technology"
+                            className="p-2 min-h-[36px] min-w-[36px] rounded-lg bg-[#101c3a] border border-white/15 text-slate-300 hover:text-white hover:border-[#00ffdc] flex items-center justify-center flex-shrink-0"
+                          >
+                            <FaTimes className="w-3 h-3" />
+                          </button>
+                        )}
                       </div>
-                    );
-                  })}
+                    ) : (
+                      <p className="text-xs sm:text-sm font-cascadia text-slate-200 text-center w-full">
+                        Hover, focus, or tap any technology tile below to inspect verified project and credential usage.
+                      </p>
+                    )}
+                  </div>
+
+                  {Object.entries(VERIFIED_TECH_STACK).map(([category, techs]) => (
+                    <div key={category} className="relative">
+                      <h3 className="text-xl font-bold text-cyan-300 mb-4 border-b-2 border-slate-800 pb-2">
+                        {category}
+                      </h3>
+                      <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 gap-4 sm:gap-5">
+                        {techs.map((tech, idx) => (
+                          <TechStackTile
+                            key={tech.name}
+                            tech={tech}
+                            index={idx}
+                            isActive={activeTechTooltip === tech.name}
+                            onHover={setHoveredTech}
+                            onPin={handlePinTech}
+                            onKeyboardFocus={setFocusedTech}
+                          />
+                        ))}
+                      </div>
+                    </div>
+                  ))}
                 </div>
               )}
             </motion.div>

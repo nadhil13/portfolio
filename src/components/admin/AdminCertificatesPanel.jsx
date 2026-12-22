@@ -21,6 +21,7 @@ import {
 import {
   prepareAndUploadCertificateAsset,
   upsertCertificate,
+  migrateLocalCertificatesToCloud,
   reorderCertificates,
   removeCertificateRecord,
   restoreCertificateRecord,
@@ -47,15 +48,24 @@ const FOCAL_PRESETS = [
   { label: 'Bottom', value: '50% 90%' }
 ];
 
-const AdminCertificatesPanel = ({ certificates = [], onNotify, onRequestConfirm }) => {
+const AdminCertificatesPanel = ({
+  certificates = [],
+  isCloudVerified = false,
+  onNotify,
+  onRequestConfirm
+}) => {
   const [search, setSearch] = useState('');
-  const [filter, setFilter] = useState('all'); // all | published | draft | missing | verified
+  const [filter, setFilter] = useState('all'); // all | published | draft | missing | local | verified
   const [page, setPage] = useState(1);
   const [isDraggingOver, setIsDraggingOver] = useState(false);
   const [uploadQueue, setUploadQueue] = useState([]);
   const [draggedId, setDraggedId] = useState(null);
   const [editingCert, setEditingCert] = useState(null);
   const [replacingFile, setReplacingFile] = useState(false);
+  const [savingEditor, setSavingEditor] = useState(false);
+  const [editorError, setEditorError] = useState('');
+  const [migrating, setMigrating] = useState(false);
+  const [migratePct, setMigratePct] = useState(0);
 
   const controllersRef = useRef({});
   const PAGE_SIZE = 10;
@@ -73,7 +83,9 @@ const AdminCertificatesPanel = ({ certificates = [], onNotify, onRequestConfirm 
     const published = certificates.filter((c) => c.status !== 'draft').length;
     const draft = certificates.filter((c) => c.status === 'draft').length;
     const missing = certificates.filter((c) => c.missingFile).length;
-    return { published, draft, missing };
+    const localOnly = certificates.filter((c) => c.isLocalOnly).length;
+    const cloudPersisted = certificates.filter((c) => c.isCloudPersisted).length;
+    return { published, draft, missing, localOnly, cloudPersisted };
   }, [certificates]);
 
   const filtered = useMemo(() => {
@@ -82,6 +94,7 @@ const AdminCertificatesPanel = ({ certificates = [], onNotify, onRequestConfirm 
       if (filter === 'published' && c.status === 'draft') return false;
       if (filter === 'draft' && c.status !== 'draft') return false;
       if (filter === 'missing' && !c.missingFile) return false;
+      if (filter === 'local' && !c.isLocalOnly) return false;
       if (filter === 'verified' && !c.verifyUrl) return false;
       if (!q) return true;
       return (
@@ -222,6 +235,7 @@ const AdminCertificatesPanel = ({ certificates = [], onNotify, onRequestConfirm 
     const res = await upsertCertificate({
       ...(replaceTargetId ? { id: replaceTargetId } : {}),
       ...item.meta,
+      fileName: item.uploaded.fileName,
       pdfPath: item.uploaded.pdfPath,
       image: item.uploaded.image,
       storagePath: item.uploaded.storagePath,
@@ -238,8 +252,10 @@ const AdminCertificatesPanel = ({ certificates = [], onNotify, onRequestConfirm 
 
     setUploadQueue((prev) => prev.filter((q) => q.id !== item.id));
     onNotify?.({
-      type: 'success',
-      text: `${replaceTargetId ? 'Replaced file for' : 'Saved'} "${res.certificate.title}" (${res.certificate.status}).`
+      type: res.storedInCloud ? 'success' : 'info',
+      text: res.storedInCloud
+        ? `${replaceTargetId ? 'Replaced file for' : 'Saved'} "${res.certificate.title}" (${res.certificate.status} · Synced to Firestore Cloud).`
+        : `${replaceTargetId ? 'Replaced file for' : 'Saved'} "${res.certificate.title}" locally only. Verify admin email to persist to Cloud.`
     });
   };
 
@@ -277,12 +293,20 @@ const AdminCertificatesPanel = ({ certificates = [], onNotify, onRequestConfirm 
   const handleReplaceFileInEditor = async (file) => {
     if (!file || !editingCert) return;
     setReplacingFile(true);
+    setEditorError('');
     try {
-      const uploaded = await prepareAndUploadCertificateAsset(file);
+      const uploaded = await prepareAndUploadCertificateAsset(file, {
+        linkedEntityId: editingCert.id,
+        linkedTitle: editingCert.title,
+        status: editingCert.status || 'published'
+      });
       setEditingCert((prev) => ({
         ...prev,
+        fileName: uploaded.fileName,
         pdfPath: uploaded.pdfPath,
+        rawPdfRef: uploaded.pdfPath,
         image: uploaded.image,
+        rawImageRef: uploaded.image,
         previewImage: uploaded.previewThumbDataUrl || uploaded.image,
         storagePath: uploaded.storagePath,
         thumbStoragePath: uploaded.thumbStoragePath,
@@ -291,10 +315,17 @@ const AdminCertificatesPanel = ({ certificates = [], onNotify, onRequestConfirm 
         fileHash: uploaded.fileHash,
         fileSize: uploaded.fileSize,
         fileMimeType: uploaded.fileMimeType,
-        missingFile: false
+        missingFile: false,
+        lastUploadCloud: uploaded.storedInCloud
       }));
-      onNotify?.({ type: 'success', text: `Attached ${file.name}. Click Save Certificate to publish.` });
+      onNotify?.({
+        type: uploaded.storedInCloud ? 'success' : 'info',
+        text: uploaded.storedInCloud
+          ? `Uploaded ${file.name} to Firestore Cloud. Click Save Certificate to finish.`
+          : `Attached ${file.name} locally (verify admin email to persist to Cloud). Click Save Certificate.`
+      });
     } catch (err) {
+      setEditorError(err?.message || 'File upload failed.');
       onNotify?.({ type: 'error', text: err?.message || 'File upload failed.' });
     } finally {
       setReplacingFile(false);
@@ -303,22 +334,72 @@ const AdminCertificatesPanel = ({ certificates = [], onNotify, onRequestConfirm 
 
   const handleSaveEditor = async (e) => {
     e.preventDefault();
-    if (!editingCert) return;
+    if (!editingCert || savingEditor) return;
+    setEditorError('');
+
+    const cleanTitle = String(editingCert.title || '').trim();
+    const cleanIssuer = String(editingCert.issuer || '').trim();
+    const cleanDate = String(editingCert.date || '').trim();
+    if (!cleanTitle || !cleanIssuer || !cleanDate) {
+      setEditorError('Title, Issuer, and Issue Date are required.');
+      return;
+    }
+
+    let cleanVerifyUrl = String(editingCert.verifyUrl || '').trim();
+    if (cleanVerifyUrl && !/^https?:\/\//i.test(cleanVerifyUrl)) {
+      cleanVerifyUrl = `https://${cleanVerifyUrl}`;
+    }
+
     const dup = findDuplicateCertificate(certificates, {
       credentialId: editingCert.credentialId,
       excludeId: editingCert.id
     });
     if (dup) {
-      onNotify?.({
-        type: 'error',
-        text: `Credential ID already belongs to "${dup.title}".`
-      });
+      const msg = `Credential ID already belongs to "${dup.title}".`;
+      setEditorError(msg);
+      onNotify?.({ type: 'error', text: msg });
       return;
     }
-    const { previewImage: _unused, ...cleanPayload } = editingCert;
-    await upsertCertificate(cleanPayload);
-    setEditingCert(null);
-    onNotify?.({ type: 'success', text: `Updated "${editingCert.title}" realtime.` });
+
+    setSavingEditor(true);
+    try {
+      const { previewImage: _unused, lastUploadCloud: _unused2, ...cleanPayload } = editingCert;
+      const res = await upsertCertificate({
+        ...cleanPayload,
+        title: cleanTitle,
+        issuer: cleanIssuer,
+        date: cleanDate,
+        verifyUrl: cleanVerifyUrl
+      });
+      setEditingCert(null);
+      onNotify?.({
+        type: res.savedToFirestore ? 'success' : 'info',
+        text: res.savedToFirestore
+          ? `Saved "${res.certificate.title}" · Synced to Firestore Cloud.`
+          : `Saved "${res.certificate.title}" locally only. Verify admin email to persist to Cloud.`
+      });
+    } catch (err) {
+      setEditorError(err?.message || 'Failed to save certificate changes.');
+    } finally {
+      setSavingEditor(false);
+    }
+  };
+
+  const handleMigrateLocalToCloud = async () => {
+    if (migrating) return;
+    setMigrating(true);
+    setMigratePct(5);
+    try {
+      const res = await migrateLocalCertificatesToCloud({ onProgress: setMigratePct });
+      onNotify?.({
+        type: res.errors.length === 0 ? 'success' : 'info',
+        text: `Migrated ${res.migratedFiles} local file(s) & ${res.syncedRecords} record(s) to Firestore Cloud.${res.errors.length ? ` (${res.errors.length} issue(s))` : ''}`
+      });
+    } catch (err) {
+      onNotify?.({ type: 'error', text: err?.message || 'Cloud migration failed.' });
+    } finally {
+      setMigrating(false);
+    }
   };
 
   return (
@@ -330,25 +411,55 @@ const AdminCertificatesPanel = ({ certificates = [], onNotify, onRequestConfirm 
           <p className="font-cascadia text-xs text-slate-300">
             Published: <strong className="text-emerald-300">{stats.published}</strong> · Draft:{' '}
             <strong className="text-amber-300">{stats.draft}</strong> · File missing:{' '}
-            <strong className="text-cyan-300">{stats.missing}</strong>
+            <strong className="text-cyan-300">{stats.missing}</strong> · Cloud persisted:{' '}
+            <strong className="text-emerald-300">{stats.cloudPersisted}</strong>
+            {stats.localOnly > 0 && (
+              <>
+                {' '}· Local only: <strong className="text-amber-300">{stats.localOnly}</strong>
+              </>
+            )}
           </p>
         </div>
 
-        <label className="inline-flex items-center gap-2 px-4 py-2.5 min-h-[42px] rounded-xl bg-[#00ffdc] text-[#060010] font-bold text-xs hover:bg-cyan-300 cursor-pointer transition-colors">
-          <FaCloudUploadAlt className="text-sm" />
-          <span>Upload Certificates (PDF / Image)</span>
-          <input
-            type="file"
-            multiple
-            accept="application/pdf,image/jpeg,image/png,image/webp"
-            className="hidden"
-            onChange={(e) => {
-              enqueueFiles(e.target.files);
-              e.target.value = '';
-            }}
-          />
-        </label>
+        <div className="flex flex-wrap items-center gap-2">
+          {stats.localOnly > 0 && isCloudVerified && (
+            <button
+              type="button"
+              disabled={migrating}
+              onClick={handleMigrateLocalToCloud}
+              className="inline-flex items-center gap-2 px-4 py-2.5 min-h-[42px] rounded-xl bg-emerald-500/20 border border-emerald-400/50 text-emerald-200 font-bold text-xs hover:bg-emerald-500/30 disabled:opacity-50"
+            >
+              <FaCloudUploadAlt className="text-sm" />
+              <span>
+                {migrating
+                  ? `Syncing to Cloud (${migratePct}%)...`
+                  : `Sync ${stats.localOnly} Local File(s) to Cloud`}
+              </span>
+            </button>
+          )}
+
+          <label className="inline-flex items-center gap-2 px-4 py-2.5 min-h-[42px] rounded-xl bg-[#00ffdc] text-[#060010] font-bold text-xs hover:bg-cyan-300 cursor-pointer transition-colors">
+            <FaCloudUploadAlt className="text-sm" />
+            <span>Upload Certificates (PDF / Image)</span>
+            <input
+              type="file"
+              multiple
+              accept="application/pdf,image/jpeg,image/png,image/webp"
+              className="hidden"
+              onChange={(e) => {
+                enqueueFiles(e.target.files);
+                e.target.value = '';
+              }}
+            />
+          </label>
+        </div>
       </div>
+
+      {!isCloudVerified && (
+        <div className="rounded-xl bg-amber-500/10 border border-amber-400/35 px-4 py-3 text-xs text-amber-100 leading-relaxed">
+          <strong className="text-amber-300">Cloud Sync locked (Email Unverified):</strong> Uploads right now save only to this browser&apos;s local storage and will not appear in other browsers or after redeploy until you verify <code>nadhil564@gmail.com</code> in <strong>Overview</strong> and click <strong>Sync Local Files to Cloud</strong>.
+        </div>
+      )}
 
       {/* Multi-file Drag-and-Drop Zone */}
       <div
@@ -686,6 +797,9 @@ const AdminCertificatesPanel = ({ certificates = [], onNotify, onRequestConfirm 
           <option value="published">Published ({stats.published})</option>
           <option value="draft">Draft ({stats.draft})</option>
           <option value="missing">File belum ada / Missing file ({stats.missing})</option>
+          {stats.localOnly > 0 && (
+            <option value="local">Local Only / Pending Cloud Sync ({stats.localOnly})</option>
+          )}
           <option value="verified">With Verified URL</option>
         </select>
       </div>
@@ -821,9 +935,21 @@ const AdminCertificatesPanel = ({ certificates = [], onNotify, onRequestConfirm 
                           <span>{cert.status !== 'draft' ? 'Published' : 'Draft'}</span>
                         </button>
 
-                        {cert.missingFile && (
+                        {cert.missingFile ? (
                           <span className="px-2 py-0.5 rounded bg-amber-500/15 border border-amber-400/35 text-[10px] font-cascadia text-amber-200">
                             File belum ada
+                          </span>
+                        ) : cert.isCloudPersisted ? (
+                          <span className="px-2 py-0.5 rounded bg-emerald-500/15 border border-emerald-400/35 text-[10px] font-cascadia text-emerald-300">
+                            Cloud · Firestore
+                          </span>
+                        ) : cert.isLocalOnly ? (
+                          <span className="px-2 py-0.5 rounded bg-amber-500/15 border border-amber-400/40 text-[10px] font-cascadia text-amber-200">
+                            Local Only
+                          </span>
+                        ) : (
+                          <span className="px-2 py-0.5 rounded bg-slate-800 border border-white/10 text-[10px] font-cascadia text-slate-300">
+                            Static Asset
                           </span>
                         )}
                       </div>
@@ -833,9 +959,10 @@ const AdminCertificatesPanel = ({ certificates = [], onNotify, onRequestConfirm 
                       <div className="inline-flex items-center gap-1.5">
                         <button
                           type="button"
-                          onClick={() =>
-                            setEditingCert({ ...cert, previewImage: cert.image || '' })
-                          }
+                          onClick={() => {
+                            setEditorError('');
+                            setEditingCert({ ...cert, previewImage: cert.image || '' });
+                          }}
                           className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-[#141f3d] border border-cyan-400/35 text-white hover:border-[#00ffdc]"
                         >
                           <FaEdit className="w-3 h-3" />
@@ -895,6 +1022,7 @@ const AdminCertificatesPanel = ({ certificates = [], onNotify, onRequestConfirm 
           onClick={() => setEditingCert(null)}
         >
           <form
+            noValidate
             onSubmit={handleSaveEditor}
             onClick={(e) => e.stopPropagation()}
             className="w-full max-w-3xl max-h-[90vh] overflow-y-auto rounded-2xl bg-[#0b1124] border border-cyan-400/35 shadow-2xl p-6 space-y-5"
@@ -1073,21 +1201,32 @@ const AdminCertificatesPanel = ({ certificates = [], onNotify, onRequestConfirm 
               </div>
             </div>
 
+            {editorError && (
+              <div
+                role="alert"
+                className="p-3 rounded-xl bg-red-500/15 border border-red-400/40 text-xs text-red-200 flex items-center gap-2"
+              >
+                <FaExclamationTriangle className="flex-shrink-0" />
+                <span>{editorError}</span>
+              </div>
+            )}
+
             <div className="flex justify-end gap-3 pt-4 border-t border-white/10">
               <button
                 type="button"
+                disabled={savingEditor}
                 onClick={() => setEditingCert(null)}
-                className="px-4 py-2 rounded-xl bg-[#070d1f] border border-white/15 text-xs text-slate-200"
+                className="px-4 py-2 rounded-xl bg-[#070d1f] border border-white/15 text-xs text-slate-200 disabled:opacity-50"
               >
                 Cancel
               </button>
               <button
                 type="submit"
-                disabled={replacingFile}
-                className="inline-flex items-center gap-2 px-5 py-2 rounded-xl bg-[#00ffdc] text-[#060010] font-bold text-xs hover:bg-cyan-300"
+                disabled={replacingFile || savingEditor}
+                className="inline-flex items-center gap-2 px-5 py-2 rounded-xl bg-[#00ffdc] text-[#060010] font-bold text-xs hover:bg-cyan-300 disabled:opacity-50"
               >
                 <FaCheck />
-                <span>Save Certificate</span>
+                <span>{savingEditor ? 'Saving...' : 'Save Certificate'}</span>
               </button>
             </div>
           </form>

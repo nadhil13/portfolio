@@ -859,7 +859,7 @@ function App() {
             </section>
 
             {/* BAGIAN PROJECTS */}
-            <section id="projects" className="py-responsive-lg md:py-18">
+            <section id="projects" className="py-responsive-lg md:py-18 scroll-mt-24">
               <ProjectSection onProjectPreview={openProjectPreview} onStatsChange={handleStatsChange} />
             </section>
 

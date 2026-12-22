@@ -8,6 +8,7 @@ import {
   serverTimestamp
 } from 'firebase/firestore';
 import { db } from '../lib/firebase';
+import { canUseFirestoreCloudStorage } from './firestoreFileStore';
 
 const STORAGE_KEY = 'portfolio_activity_log_v1';
 const EVENT_NAME = 'portfolio-activity-updated';
@@ -57,15 +58,14 @@ export async function logActivity({ type, action, target = '', detail = '', acto
   writeLocalActivity([entry, ...current]);
   broadcastUpdate();
 
-  if (db) {
-    try {
-      await addDoc(collection(db, COLLECTION_NAME), {
-        ...entry,
-        createdAt: serverTimestamp()
-      });
-    } catch {
-      // Firestore write requires deployed admin rules; local audit log stays intact
-    }
+  // Never block UI saves on cloud audit write; only push to Firestore when owner email is verified
+  if (canUseFirestoreCloudStorage()) {
+    addDoc(collection(db, COLLECTION_NAME), {
+      ...entry,
+      createdAt: serverTimestamp()
+    }).catch(() => {
+      // Local audit log remains intact
+    });
   }
   return entry;
 }
