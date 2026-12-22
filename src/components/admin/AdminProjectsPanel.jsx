@@ -19,7 +19,8 @@ import {
 } from 'react-icons/fa';
 import {
   saveProjectsCuration,
-  buildMergedProjects
+  buildMergedProjects,
+  formatGitHubSyncWib
 } from '../../services/githubProjectsService';
 import { uploadProjectCoverImage, resolveImageSource, removeMediaBlob } from '../../services/mediaService';
 import { logActivity } from '../../services/activityService';
@@ -326,8 +327,8 @@ const AdminProjectsPanel = ({
               {mergedProjects.filter((p) => p.visible && p.category === 'Web/Apps').length} Web/Apps + {mergedProjects.filter((p) => p.visible && p.category === '3D Design').length} 3D ({mergedProjects.filter((p) => p.visible).length} visible / {mergedProjects.length} total)
             </span>
           </div>
-          <p className="text-xs font-cascadia text-slate-300">
-            Last synced: {formatSyncTime(syncMeta.lastSyncedAt)} · Overrides and uploaded covers are never overwritten by GitHub sync.
+          <p data-projects-github-sync="true" className="text-xs font-cascadia text-slate-300">
+            Last synced: {formatGitHubSyncWib(syncMeta.lastSyncedAt)} · Overrides and uploaded covers are never overwritten by GitHub sync.
           </p>
         </div>
 

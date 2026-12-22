@@ -42,11 +42,26 @@ function parseMetricParts(rawValue) {
   return { prefix, target, decimals, suffix };
 }
 
-// UX #4: One-shot viewport count-up using GSAP + tabular-nums (re-syncs live when Admin updates value)
+function formatZeroForParsed(parsed) {
+  const zeroStr = parsed.decimals > 0 ? (0).toFixed(parsed.decimals) : '0';
+  return `${parsed.prefix}${zeroStr}${parsed.suffix}`;
+}
+
+// UX #4: One-shot viewport count-up using GSAP + tabular-nums
+// Starts cleanly at 0 (never a stale count) before reveal, counts up to live value,
+// and immediately displays the final value under prefers-reduced-motion.
 export const AnimatedMetricValue = ({ value, className = '' }) => {
   const spanRef = useRef(null);
   const hasPlayedRef = useRef(false);
-  const [display, setDisplay] = useState(() => String(value ?? ''));
+  const [display, setDisplay] = useState(() => {
+    const rawStr = String(value ?? '');
+    const reduced =
+      typeof window !== 'undefined' &&
+      window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+    if (reduced) return rawStr;
+    const parsed = parseMetricParts(rawStr);
+    return parsed ? formatZeroForParsed(parsed) : rawStr;
+  });
 
   useEffect(() => {
     const rawStr = String(value ?? '');
@@ -121,13 +136,14 @@ export const AnimatedMetricValue = ({ value, className = '' }) => {
 // UX #6A: Desktop-only subtle magnetic CTA wrapper (clamped <= 4px, zero React re-renders, disabled on touch/reduced-motion)
 export const MagneticWrapper = ({ children, maxOffset = 4, className = 'inline-flex' }) => {
   const wrapRef = useRef(null);
+  const prefersReduced = useReducedMotion();
   const rawX = useMotionValue(0);
   const rawY = useMotionValue(0);
   const x = useSpring(rawX, { stiffness: 260, damping: 20, mass: 0.4 });
   const y = useSpring(rawY, { stiffness: 260, damping: 20, mass: 0.4 });
 
   const handlePointerMove = (e) => {
-    if (e.pointerType !== 'mouse' || !isFineDesktopPointer()) return;
+    if (prefersReduced || e.pointerType !== 'mouse' || !isFineDesktopPointer()) return;
     const el = wrapRef.current;
     if (!el) return;
     const rect = el.getBoundingClientRect();
@@ -146,7 +162,8 @@ export const MagneticWrapper = ({ children, maxOffset = 4, className = 'inline-f
   return (
     <motion.div
       ref={wrapRef}
-      style={{ x, y }}
+      data-magnetic-enabled={prefersReduced ? 'false' : 'true'}
+      style={prefersReduced ? undefined : { x, y }}
       onPointerMove={handlePointerMove}
       onPointerLeave={handlePointerLeave}
       className={className}
@@ -159,9 +176,10 @@ export const MagneticWrapper = ({ children, maxOffset = 4, className = 'inline-f
 // UX #6B: Desktop-only zero-rerender radial cyan border/surface spotlight via direct CSS variables
 export const SpotlightCard = ({ children, className = '' }) => {
   const cardRef = useRef(null);
+  const prefersReduced = useReducedMotion();
 
   const handlePointerMove = (e) => {
-    if (e.pointerType !== 'mouse' || !isFineDesktopPointer()) return;
+    if (prefersReduced || e.pointerType !== 'mouse' || !isFineDesktopPointer()) return;
     const el = cardRef.current;
     if (!el) return;
     const rect = el.getBoundingClientRect();
@@ -178,6 +196,7 @@ export const SpotlightCard = ({ children, className = '' }) => {
   return (
     <div
       ref={cardRef}
+      data-spotlight-enabled={prefersReduced ? 'false' : 'true'}
       onPointerMove={handlePointerMove}
       onPointerLeave={handlePointerLeave}
       className={`relative ${className}`}

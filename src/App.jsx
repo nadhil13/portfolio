@@ -300,7 +300,7 @@ function App() {
   const [selectedProject, setSelectedProject] = useState(null);
   const [showProjectPreview, setShowProjectPreview] = useState(false);
   const [verifiedCounts, setVerifiedCounts] = useState({
-    projectsCount: 11,
+    projectsCount: 7,
     certificatesCount: 30,
     assessedCount: 23,
     awardsCount: 7
@@ -826,10 +826,10 @@ function App() {
                         >
                           <motion.div 
                             className={`text-2xl text-dark-400 group-hover:text-${stat.color}-300 transition-colors duration-500`}
-                            animate={{ 
+                            animate={shouldUseReducedMotion ? undefined : { 
                               scale: [1, 1.05, 1],
                             }}
-                            transition={{ 
+                            transition={shouldUseReducedMotion ? undefined : { 
                               duration: 2,
                               repeat: Infinity,
                               ease: "easeInOut"
@@ -862,30 +862,32 @@ function App() {
                       </div>
                     </div>
 
-                    {/* Floating particles effect */}
-                    <div className="absolute inset-0 pointer-events-none overflow-hidden rounded-card-xl">
-                      {[...Array(3)].map((_, i) => (
-                        <motion.div
-                          key={i}
-                          className={`absolute w-1 h-1 bg-${stat.color}-400/30 rounded-full`}
-                          style={{
-                            left: `${20 + i * 30}%`,
-                            top: `${80 - i * 10}%`,
-                          }}
-                          animate={{
-                            y: [-20, -60, -20],
-                            opacity: [0, 1, 0],
-                            scale: [0.5, 1, 0.5],
-                          }}
-                          transition={{
-                            duration: 3 + i,
-                            repeat: Infinity,
-                            delay: i * 0.5,
-                            ease: "easeInOut"
-                          }}
-                        />
-                      ))}
-                  </div>
+                    {/* Floating particles effect (disabled under prefers-reduced-motion) */}
+                    {!shouldUseReducedMotion && (
+                      <div className="absolute inset-0 pointer-events-none overflow-hidden rounded-card-xl">
+                        {[...Array(3)].map((_, i) => (
+                          <motion.div
+                            key={i}
+                            className={`absolute w-1 h-1 bg-${stat.color}-400/30 rounded-full`}
+                            style={{
+                              left: `${20 + i * 30}%`,
+                              top: `${80 - i * 10}%`,
+                            }}
+                            animate={{
+                              y: [-20, -60, -20],
+                              opacity: [0, 1, 0],
+                              scale: [0.5, 1, 0.5],
+                            }}
+                            transition={{
+                              duration: 3 + i,
+                              repeat: Infinity,
+                              delay: i * 0.5,
+                              ease: "easeInOut"
+                            }}
+                          />
+                        ))}
+                      </div>
+                    )}
                   </motion.div>
                 ))}
               </motion.div>

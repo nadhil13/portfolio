@@ -13,7 +13,7 @@ Final-year Informatics Engineering student at Institut Teknologi PLN (GPA 3.81/4
 [![Security Policy](https://img.shields.io/badge/Security-Policy-10b981?style=for-the-badge)](./SECURITY.md)
 
 ![React 18](https://img.shields.io/badge/React_18-20232A?style=flat-square&logo=react&logoColor=61DAFB)
-![Vite 7](https://img.shields.io/badge/Vite_7-646CFF?style=flat-square&logo=vite&logoColor=white)
+![Vite 8](https://img.shields.io/badge/Vite_8-646CFF?style=flat-square&logo=vite&logoColor=white)
 ![Tailwind CSS](https://img.shields.io/badge/Tailwind_CSS-0F172A?style=flat-square&logo=tailwind-css&logoColor=38BDF8)
 ![Three.js & Spline](https://img.shields.io/badge/Three.js_%26_Spline-060010?style=flat-square&logo=threedotjs&logoColor=00ffdc)
 ![GSAP & Lenis](https://img.shields.io/badge/GSAP_%26_Lenis-0AE448?style=flat-square&logo=greensock&logoColor=060010)

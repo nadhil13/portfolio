@@ -37,6 +37,9 @@ import AdminMediaPanel from './AdminMediaPanel';
 import {
   fetchSyncedGitHubRepos,
   subscribeProjectsCuration,
+  subscribeGitHubSyncMeta,
+  formatGitHubSyncWib,
+  pickNewerIso,
   buildMergedProjects
 } from '../../services/githubProjectsService';
 import {
@@ -197,11 +200,13 @@ const AdminDashboard = ({ onExitToPublic }) => {
     setSyncMeta((prev) => ({ ...prev, loading: true }));
     const res = await fetchSyncedGitHubRepos({ force });
     setGithubRepos(Array.isArray(res.repos) ? res.repos : []);
-    setSyncMeta({
+    setSyncMeta((prev) => ({
       loading: false,
       stale: Boolean(res.stale),
-      lastSyncedAt: res.lastSyncedAt || null
-    });
+      lastSyncedAt: force
+        ? res.lastSyncedAt || new Date().toISOString()
+        : pickNewerIso(prev.lastSyncedAt, res.lastSyncedAt)
+    }));
     if (force) {
       notify({
         type: res.ok ? 'success' : 'error',
@@ -218,6 +223,16 @@ const AdminDashboard = ({ onExitToPublic }) => {
     runGitHubSync(false);
     const unsubs = [
       subscribeProjectsCuration(setCuration),
+      subscribeGitHubSyncMeta((meta) => {
+        if (Array.isArray(meta.repos) && meta.repos.length > 0) {
+          setGithubRepos(meta.repos);
+        }
+        setSyncMeta((prev) => ({
+          ...prev,
+          stale: meta.stale,
+          lastSyncedAt: pickNewerIso(prev.lastSyncedAt, meta.lastSyncedAt)
+        }));
+      }),
       subscribeCertificates({ includeDrafts: true, onUpdate: setCertificates }),
       subscribeFirestoreFiles(setCloudFiles),
       subscribeInquiries(setInquiries),
@@ -883,7 +898,9 @@ const AdminDashboard = ({ onExitToPublic }) => {
                     Sync &amp; Quick Actions
                   </h2>
                   <div className="text-xs space-y-2 font-cascadia text-slate-300">
-                    <p>Last GitHub Sync: {formatWib(syncMeta.lastSyncedAt)}</p>
+                    <p data-overview-github-sync="true">
+                      Last GitHub Sync: {formatGitHubSyncWib(syncMeta.lastSyncedAt)}
+                    </p>
                     <p>Active CV File: {settings.cvFileName}</p>
                     <p>Public Email: {settings.email}</p>
                   </div>

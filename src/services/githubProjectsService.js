@@ -1,11 +1,64 @@
 import { doc, onSnapshot, setDoc } from 'firebase/firestore';
 import { db } from '../lib/firebase';
 import { DEFAULT_PROJECTS_CURATION } from '../data/curationDefaults';
+import { canUseFirestoreCloudStorage } from './firestoreFileStore';
 
 const GITHUB_CACHE_KEY = 'nadhil_github_repos_cache_v2';
+const GITHUB_SYNC_EVENT = 'nadhil:github-sync-updated';
+const GITHUB_SYNC_CHANNEL = 'nadhil_portfolio_github_sync_channel';
 const CURATION_LOCAL_KEY = 'nadhil_projects_curation_v5';
 const CURATION_EVENT = 'nadhil:projects-curation-updated';
 const CURATION_CHANNEL = 'nadhil_portfolio_curation_channel';
+
+export function pickNewerIso(a, b) {
+  const ta = a ? Date.parse(a) : NaN;
+  const tb = b ? Date.parse(b) : NaN;
+  if (Number.isNaN(ta) && Number.isNaN(tb)) return null;
+  if (Number.isNaN(ta)) return b;
+  if (Number.isNaN(tb)) return a;
+  return tb > ta ? b : a;
+}
+
+// Unified WIB timestamp formatter shared across Admin Overview, Admin Projects, and Public Showcase
+export function formatGitHubSyncWib(iso) {
+  if (!iso) return 'Never';
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return 'Never';
+  try {
+    const formatted = d.toLocaleString('en-GB', {
+      timeZone: 'Asia/Jakarta',
+      day: '2-digit',
+      month: 'short',
+      year: 'numeric',
+      hour: '2-digit',
+      minute: '2-digit',
+      hour12: false
+    });
+    return `${formatted.replace(',', '')} WIB`;
+  } catch {
+    return String(iso);
+  }
+}
+
+function broadcastGitHubSync(payload) {
+  if (typeof window !== 'undefined') {
+    window.dispatchEvent(new CustomEvent(GITHUB_SYNC_EVENT, { detail: payload }));
+  }
+  if (typeof BroadcastChannel !== 'undefined') {
+    try {
+      const ch = new BroadcastChannel(GITHUB_SYNC_CHANNEL);
+      ch.postMessage({
+        lastSyncedAt: payload?.lastSyncedAt || null,
+        totalRepos: payload?.repos?.length || payload?.totalRepos || 0,
+        stale: Boolean(payload?.stale),
+        ts: Date.now()
+      });
+      ch.close();
+    } catch {
+      // ignore
+    }
+  }
+}
 
 const readLocalJson = (key) => {
   try {
@@ -102,8 +155,32 @@ export async function fetchSyncedGitHubRepos({ force = false } = {}) {
     const data = await response.json();
 
     if (data && Array.isArray(data.repos) && data.repos.length > 0) {
-      writeLocalJson(GITHUB_CACHE_KEY, data);
-      return data;
+      const effectiveTimestamp = force
+        ? new Date().toISOString()
+        : pickNewerIso(cached?.lastSyncedAt, data.lastSyncedAt) || new Date().toISOString();
+      const enriched = {
+        ...data,
+        lastSyncedAt: effectiveTimestamp,
+        totalRepos: data.repos.length
+      };
+      writeLocalJson(GITHUB_CACHE_KEY, enriched);
+      broadcastGitHubSync(enriched);
+
+      // Persist authoritative Sync Now timestamp to Firestore (non-blocking) for global realtime consistency
+      if (force && canUseFirestoreCloudStorage()) {
+        setDoc(
+          doc(db, 'portfolio_config', 'github_sync'),
+          {
+            lastSyncedAt: effectiveTimestamp,
+            totalRepos: data.repos.length,
+            source: data.source || 'github-live',
+            updatedAt: effectiveTimestamp
+          },
+          { merge: true }
+        ).catch(() => {});
+      }
+
+      return enriched;
     }
 
     if (cached && Array.isArray(cached.repos) && cached.repos.length > 0) {
@@ -133,6 +210,82 @@ export async function fetchSyncedGitHubRepos({ force = false } = {}) {
       statusMessage: `GitHub sync unavailable (${err.message}). Showing curated entries.`
     };
   }
+}
+
+// Realtime subscription keeping Last GitHub Sync timestamp consistent across Admin Overview, Admin Projects, and Public Showcase
+export function subscribeGitHubSyncMeta(onUpdate) {
+  let active = true;
+  let latestIso = null;
+
+  const emitFromCache = (overrideMeta = null) => {
+    if (!active) return;
+    const cached = readLocalJson(GITHUB_CACHE_KEY);
+    const candidateIso = pickNewerIso(
+      latestIso,
+      pickNewerIso(cached?.lastSyncedAt, overrideMeta?.lastSyncedAt)
+    );
+    if (candidateIso) latestIso = candidateIso;
+    onUpdate({
+      lastSyncedAt: latestIso,
+      repos: Array.isArray(cached?.repos) ? cached.repos : null,
+      stale: Boolean(overrideMeta?.stale ?? cached?.stale ?? false),
+      statusMessage: overrideMeta?.statusMessage || cached?.statusMessage || ''
+    });
+  };
+
+  emitFromCache();
+
+  const onLocalEvent = (ev) => emitFromCache(ev?.detail || null);
+  const onStorage = (e) => {
+    if (!e.key || e.key === GITHUB_CACHE_KEY) emitFromCache();
+  };
+
+  if (typeof window !== 'undefined') {
+    window.addEventListener(GITHUB_SYNC_EVENT, onLocalEvent);
+    window.addEventListener('storage', onStorage);
+  }
+
+  let channel = null;
+  if (typeof BroadcastChannel !== 'undefined') {
+    try {
+      channel = new BroadcastChannel(GITHUB_SYNC_CHANNEL);
+      channel.onmessage = (ev) => emitFromCache(ev?.data || null);
+    } catch {
+      channel = null;
+    }
+  }
+
+  let unsubFirestore = null;
+  if (db) {
+    try {
+      unsubFirestore = onSnapshot(
+        doc(db, 'portfolio_config', 'github_sync'),
+        (snap) => {
+          if (snap.exists()) {
+            const remote = snap.data();
+            if (remote?.lastSyncedAt) {
+              emitFromCache({ lastSyncedAt: remote.lastSyncedAt, stale: false });
+            }
+          }
+        },
+        () => {
+          // ignore if offline
+        }
+      );
+    } catch {
+      // ignore
+    }
+  }
+
+  return () => {
+    active = false;
+    if (typeof window !== 'undefined') {
+      window.removeEventListener(GITHUB_SYNC_EVENT, onLocalEvent);
+      window.removeEventListener('storage', onStorage);
+    }
+    if (channel) channel.close();
+    if (unsubFirestore) unsubFirestore();
+  };
 }
 
 export function subscribeProjectsCuration(onUpdate, onFirestoreStatus) {

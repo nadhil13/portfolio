@@ -83,13 +83,31 @@ function localApiPlugin() {
 export default defineConfig({
   plugins: [react(), localApiPlugin()],
   build: {
-    rollupOptions: {
+    rolldownOptions: {
       output: {
-        manualChunks: {
-          'react-vendor': ['react', 'react-dom'],
-          'animation-vendor': ['framer-motion', 'gsap'],
-          'ui-vendor': ['lucide-react', 'react-icons'],
-          'utils-vendor': ['clsx', 'tailwind-merge']
+        codeSplitting: {
+          groups: [
+            {
+              name: 'react-vendor',
+              test: /[\\/]node_modules[\\/](react|react-dom|scheduler)[\\/]/,
+              priority: 20
+            },
+            {
+              name: 'animation-vendor',
+              test: /[\\/]node_modules[\\/](framer-motion|motion|gsap|lenis)[\\/]/,
+              priority: 15
+            },
+            {
+              name: 'ui-vendor',
+              test: /[\\/]node_modules[\\/](lucide-react|react-icons)[\\/]/,
+              priority: 15
+            },
+            {
+              name: 'utils-vendor',
+              test: /[\\/]node_modules[\\/](clsx|tailwind-merge)[\\/]/,
+              priority: 10
+            }
+          ]
         }
       }
     },

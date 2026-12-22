@@ -58,7 +58,12 @@ function ParallaxText({
   const x = useTransform(baseX, (v) => `${wrap(-100 / repetitions, 0, v)}%`);
 
   const directionFactor = React.useRef(1);
+  const reducedMotion =
+    typeof window !== "undefined" &&
+    window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
+
   useAnimationFrame((t, delta) => {
+    if (reducedMotion) return;
     let moveBy = directionFactor.current * baseVelocity * (delta / 1000);
 
     if (velocityFactor.get() < 0) {
@@ -75,6 +80,7 @@ function ParallaxText({
   return (
     <div
       ref={containerRef}
+      data-marquee-reduced={reducedMotion ? "true" : "false"}
       className="w-full overflow-hidden whitespace-nowrap"
       {...props}
     >

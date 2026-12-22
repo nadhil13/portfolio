@@ -13,18 +13,14 @@ const Squares = ({
   const hoveredSquareRef = useRef(null);
   const timeRef = useRef(0);
 
+  const reducedMotion =
+    typeof window !== "undefined" &&
+    window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
+
   useEffect(() => {
     const canvas = canvasRef.current;
     if (!canvas) return;
     const ctx = canvas.getContext("2d");
-
-    const resizeCanvas = () => {
-      canvas.width = canvas.offsetWidth;
-      canvas.height = canvas.offsetHeight;
-    };
-
-    window.addEventListener("resize", resizeCanvas);
-    resizeCanvas();
 
     const draw = (timestamp) => {
       if (!ctx) return;
@@ -70,6 +66,15 @@ const Squares = ({
         }
       }
     };
+
+    const resizeCanvas = () => {
+      canvas.width = canvas.offsetWidth;
+      canvas.height = canvas.offsetHeight;
+      if (reducedMotion) draw(0);
+    };
+
+    window.addEventListener("resize", resizeCanvas);
+    resizeCanvas();
 
     const updateAnimation = (timestamp) => {
       const effectiveSpeed = Math.max(speed, 0.1);
@@ -134,6 +139,14 @@ const Squares = ({
       hoveredSquareRef.current = null;
     };
 
+    // Under prefers-reduced-motion, render one static frame without continuous rAF loop
+    if (reducedMotion) {
+      draw(0);
+      return () => {
+        window.removeEventListener("resize", resizeCanvas);
+      };
+    }
+
     // Ganti event listener ke window
     window.addEventListener("mousemove", handleMouseMove);
     window.addEventListener("mouseout", handleMouseLeave);
@@ -146,11 +159,12 @@ const Squares = ({
       window.removeEventListener("mousemove", handleMouseMove);
       window.removeEventListener("mouseout", handleMouseLeave);
     };
-  }, [direction, speed, borderColor, hoverFillColor, squareSize]);
+  }, [direction, speed, borderColor, hoverFillColor, squareSize, reducedMotion]);
 
   return (
     <canvas
       ref={canvasRef}
+      data-squares-reduced={reducedMotion ? "true" : "false"}
       className="w-full h-full border-none block"
     ></canvas>
   );

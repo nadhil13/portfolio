@@ -26,6 +26,7 @@ import {
   FaFigma,
   FaPhp,
   FaLaravel,
+  FaAws,
   FaChevronLeft,
   FaChevronRight
 } from 'react-icons/fa';
@@ -39,7 +40,6 @@ import {
   SiFirebase,
   SiVercel,
   SiGooglecloud,
-  SiAmazonwebservices,
   SiR,
   SiCapacitor
 } from 'react-icons/si';
@@ -51,6 +51,9 @@ import { useNavbar } from '../contexts/NavbarContext';
 import {
   fetchSyncedGitHubRepos,
   subscribeProjectsCuration,
+  subscribeGitHubSyncMeta,
+  formatGitHubSyncWib,
+  pickNewerIso,
   buildMergedProjects
 } from '../services/githubProjectsService';
 import { subscribeCertificates } from '../services/certificatesService';
@@ -86,7 +89,7 @@ const VERIFIED_TECH_STACK = {
     { name: 'Python', icon: <FaPython className="text-[#3776AB]" />, proof: 'Dicoding Python & ML certified, DQLab Python Data Science' },
     { name: 'R', icon: <SiR className="text-[#276DC3]" />, proof: 'DQLab R Fundamental for Data Science (ID: DQLABINTR1TSKENB)' },
     { name: 'Google Cloud', icon: <SiGooglecloud className="text-[#4285F4]" />, proof: 'Google Cloud Technical Series Labs OnAir (Accredible verified)' },
-    { name: 'AWS', icon: <SiAmazonwebservices className="text-[#FF9900]" />, proof: 'Dicoding AWS AI Academy (Cloud & Gen AI, Kiro, ML, Python)' }
+    { name: 'AWS', icon: <FaAws className="text-[#FF9900]" />, proof: 'Dicoding AWS AI Academy (Cloud & Gen AI, Kiro, ML, Python)' }
   ],
   Tools: [
     { name: 'Git & GitHub', icon: <FaGithub className="text-white" />, proof: 'Version control across PERFORMA, PLN Warehouse & synced repos' },
@@ -1006,17 +1009,31 @@ function ProjectSection({ onStatsChange }) {
     setSyncMeta((prev) => ({ ...prev, loading: true }));
     const res = await fetchSyncedGitHubRepos({ force });
     setGithubRepos(Array.isArray(res.repos) ? res.repos : []);
-    setSyncMeta({
+    setSyncMeta((prev) => ({
       loading: false,
       stale: Boolean(res.stale),
-      lastSyncedAt: res.lastSyncedAt || null,
+      lastSyncedAt: force
+        ? res.lastSyncedAt || new Date().toISOString()
+        : pickNewerIso(prev.lastSyncedAt, res.lastSyncedAt),
       statusMessage: res.statusMessage || ''
-    });
+    }));
   }, []);
 
   useEffect(() => {
     const unsubscribeProjects = subscribeProjectsCuration((nextCuration) => {
       setCuration(nextCuration);
+    });
+    const unsubscribeGitHubSync = subscribeGitHubSyncMeta((meta) => {
+      if (Array.isArray(meta.repos) && meta.repos.length > 0) {
+        setGithubRepos(meta.repos);
+      }
+      setSyncMeta((prev) => ({
+        ...prev,
+        loading: prev.loading && !meta.lastSyncedAt,
+        stale: meta.stale,
+        lastSyncedAt: pickNewerIso(prev.lastSyncedAt, meta.lastSyncedAt),
+        statusMessage: meta.statusMessage || prev.statusMessage
+      }));
     });
     const unsubscribeCerts = subscribeCertificates({
       includeDrafts: false,
@@ -1026,6 +1043,7 @@ function ProjectSection({ onStatsChange }) {
     const poll = setInterval(() => runGitHubSync(false), 5 * 60 * 1000);
     return () => {
       unsubscribeProjects();
+      unsubscribeGitHubSync();
       unsubscribeCerts();
       clearInterval(poll);
     };
@@ -1287,17 +1305,17 @@ function ProjectSection({ onStatsChange }) {
                       })}
                     </div>
 
-                    <div className="flex items-center justify-center md:justify-end gap-1.5 text-[11px] font-cascadia text-slate-300 md:w-56">
+                    <div className="flex items-center justify-center md:justify-end gap-1.5 text-[11px] font-cascadia text-slate-300 md:w-auto md:min-w-[235px]">
                       <FaSyncAlt
                         className={`w-2.5 h-2.5 text-[#00ffdc] flex-shrink-0 ${syncMeta.loading ? 'animate-spin' : ''}`}
                         aria-hidden="true"
                       />
-                      <span className="truncate">
+                      <span data-public-github-sync="true" className="truncate">
                         {syncMeta.loading
                           ? 'Syncing GitHub...'
                           : syncMeta.stale
-                            ? `Cached · ${formatSyncWIB(syncMeta.lastSyncedAt)}`
-                            : `GitHub synced, ${formatSyncWIB(syncMeta.lastSyncedAt)}`}
+                            ? `Cached · ${formatGitHubSyncWib(syncMeta.lastSyncedAt)}`
+                            : `GitHub synced, ${formatGitHubSyncWib(syncMeta.lastSyncedAt)}`}
                       </span>
                     </div>
                   </div>
