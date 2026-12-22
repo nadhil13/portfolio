@@ -70,28 +70,29 @@ const SafeLanyard = ({ position = [0, 0, 30], gravity = [0, -40, 0], fov = 20, t
   if (useFallback) {
     return (
       <div className="relative z-0 w-full h-screen flex justify-center items-center transform scale-100 origin-center">
-        <div className="text-center text-white">
-          <div className="text-6xl mb-4 animate-bounce">🎫</div>
-          <h3 className="text-2xl font-bold mb-4">Lanyard Card</h3>
-          <p className="text-gray-400 mb-6">Interactive 3D Business Card</p>
-          <div className="bg-gradient-to-r from-cyan-500 to-blue-500 p-6 rounded-lg shadow-lg max-w-sm">
-            <h4 className="text-lg font-bold mb-2">Muhammad Nadhil Arsy Al-Wafi</h4>
-            <p className="text-sm text-gray-200 mb-2">Full Stack Developer</p>
-            <p className="text-xs text-gray-300">React • Node.js • Three.js</p>
-            <div className="mt-4 flex justify-center space-x-4">
-              <a href="https://github.com/nadhil13" target="_blank" rel="noopener noreferrer" className="text-white hover:text-cyan-300 transition-colors">
-                GitHub
-              </a>
-              <a href="https://linkedin.com/in/muhammad-nadhil-arsy-al-wafi" target="_blank" rel="noopener noreferrer" className="text-white hover:text-cyan-300 transition-colors">
-                LinkedIn
-              </a>
-            </div>
+        <div className="text-center text-white bg-slate-900/90 border border-cyan-400/30 p-6 rounded-2xl shadow-lg max-w-sm">
+          <img
+            src="/depan.png"
+            alt="Muhammad Nadhil Arsy Al-Wafi ID Card"
+            className="w-36 h-auto mx-auto rounded-xl border border-cyan-400/30 mb-4"
+          />
+          <h4 className="text-lg font-bold mb-1 text-white">Muhammad Nadhil Arsy Al-Wafi</h4>
+          <p className="text-sm text-cyan-200 mb-2">Informatics Engineering · ITPLN</p>
+          <p className="text-xs text-slate-200">React · TypeScript · Node.js · QA</p>
+          <div className="mt-4 flex justify-center space-x-4 text-sm font-semibold">
+            <a href="https://github.com/nadhil13" target="_blank" rel="noopener noreferrer" className="text-cyan-300 hover:text-white transition-colors">
+              GitHub
+            </a>
+            <a href="https://www.linkedin.com/in/muhammadnadhilarsy/" target="_blank" rel="noopener noreferrer" className="text-cyan-300 hover:text-white transition-colors">
+              LinkedIn
+            </a>
           </div>
-          <button 
+          <button
+            type="button"
             onClick={() => setUseFallback(false)}
-            className="mt-6 px-4 py-2 bg-cyan-500 text-black rounded hover:bg-cyan-400 transition-colors"
+            className="mt-5 px-4 py-2 bg-[#00ffdc] text-[#060010] font-semibold rounded-lg hover:bg-cyan-300 transition-colors"
           >
-            Try 3D Again
+            Load 3D Card
           </button>
         </div>
       </div>
@@ -101,9 +102,9 @@ const SafeLanyard = ({ position = [0, 0, 30], gravity = [0, -40, 0], fov = 20, t
   if (!isLoaded) {
     return (
       <div className="relative z-0 w-full h-screen flex justify-center items-center transform scale-100 origin-center">
-        <div className="text-center text-white">
-          <div className="text-6xl mb-4 animate-pulse">🎫</div>
-          <p className="text-gray-400">Loading 3D Card...</p>
+        <div className="text-center text-white bg-slate-900/90 border border-cyan-400/30 rounded-2xl px-6 py-5">
+          <div className="w-8 h-8 border-2 border-[#00ffdc] border-t-transparent rounded-full animate-spin mx-auto mb-3" />
+          <p className="text-sm font-semibold text-white">Loading 3D Card...</p>
         </div>
       </div>
     );

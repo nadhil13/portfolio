@@ -1,0 +1,4 @@
+User-agent: *
+Allow: /
+
+Sitemap: https://portfolio-omega-ten-o1q0isz57l.vercel.app/sitemap.xml

@@ -1,10 +1,10 @@
 import React, { useState, useEffect } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
-import { 
-  FaLock, 
-  FaUser, 
-  FaEye, 
-  FaEyeSlash, 
+import {
+  FaLock,
+  FaEnvelope,
+  FaEye,
+  FaEyeSlash,
   FaShieldAlt,
   FaTimes,
   FaExclamationTriangle,
@@ -12,9 +12,9 @@ import {
 } from 'react-icons/fa';
 import { useAdmin } from '../contexts/AdminContext';
 
-const AdminLogin = ({ isOpen, onClose, onSuccess }) => {
+const AdminLogin = ({ isOpen, onClose, onSuccess, inline = false }) => {
   const [formData, setFormData] = useState({
-    username: '',
+    email: 'nadhil564@gmail.com',
     password: ''
   });
   const [showPassword, setShowPassword] = useState(false);
@@ -22,53 +22,212 @@ const AdminLogin = ({ isOpen, onClose, onSuccess }) => {
   const [error, setError] = useState('');
   const [lockoutTimer, setLockoutTimer] = useState(0);
 
-  const { login, loginAttempts, lockoutTime } = useAdmin();
+  const { login, lockoutTime } = useAdmin();
 
-  // Handle lockout timer
+  // Escape closes modal cleanly
   useEffect(() => {
-    if (lockoutTime) {
-      const updateTimer = () => {
-        const remaining = Math.max(0, Math.ceil((lockoutTime - new Date().getTime()) / 1000));
-        setLockoutTimer(remaining);
-        
-        if (remaining <= 0) {
-          setLockoutTimer(0);
-          setError('');
-        }
-      };
+    if (!isOpen || inline) return;
+    const handleKeyDown = (event) => {
+      if (event.key === 'Escape') {
+        setFormData((prev) => ({ ...prev, password: '' }));
+        setError('');
+        onClose?.();
+      }
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [isOpen, inline, onClose]);
 
-      updateTimer();
-      const interval = setInterval(updateTimer, 1000);
-      return () => clearInterval(interval);
-    }
+  useEffect(() => {
+    if (!lockoutTime) return;
+    const updateTimer = () => {
+      const remaining = Math.max(0, Math.ceil((lockoutTime - Date.now()) / 1000));
+      setLockoutTimer(remaining);
+      if (remaining <= 0) setError('');
+    };
+    updateTimer();
+    const interval = setInterval(updateTimer, 1000);
+    return () => clearInterval(interval);
   }, [lockoutTime]);
 
   const handleSubmit = async (e) => {
     e.preventDefault();
     setIsSubmitting(true);
     setError('');
-
     try {
-      await login(formData.username, formData.password);
-      setFormData({ username: '', password: '' });
-      onSuccess();
-      onClose();
+      await login(formData.email, formData.password);
+      setFormData((prev) => ({ ...prev, password: '' }));
+      onSuccess?.();
+      if (!inline) onClose?.();
     } catch (err) {
-      setError(err.message);
+      setError(err?.message || 'Authentication failed.');
     } finally {
       setIsSubmitting(false);
     }
   };
 
   const handleClose = () => {
-    setFormData({ username: '', password: '' });
+    setFormData((prev) => ({ ...prev, password: '' }));
     setError('');
-    onClose();
+    onClose?.();
   };
 
-  if (!isOpen) return null;
+  if (!inline && !isOpen) return null;
 
-  const isLocked = lockoutTime && new Date().getTime() < lockoutTime;
+  const isLocked = lockoutTime && Date.now() < lockoutTime;
+
+  const card = (
+    <motion.div
+      initial={{ scale: 0.94, opacity: 0 }}
+      animate={{ scale: 1, opacity: 1 }}
+      exit={{ scale: 0.94, opacity: 0 }}
+      transition={{ type: 'spring', stiffness: 300, damping: 28 }}
+      role="dialog"
+      aria-modal={!inline}
+      aria-labelledby="admin-login-heading"
+      className="relative max-w-md w-full bg-[#0b1124] rounded-2xl border border-cyan-400/30 shadow-2xl overflow-hidden"
+      onClick={(e) => e.stopPropagation()}
+    >
+      <div className="h-1 w-full bg-gradient-to-r from-transparent via-[#00ffdc] to-transparent" />
+
+      <div className="relative px-7 pt-7 pb-5 border-b border-white/10">
+        {!inline && (
+          <button
+            type="button"
+            onClick={handleClose}
+            aria-label="Close admin login (Escape)"
+            className="absolute top-4 right-4 min-h-[40px] min-w-[40px] rounded-xl bg-red-500/15 hover:bg-red-500/25 border border-red-400/30 flex items-center justify-center transition-colors"
+          >
+            <FaTimes className="text-red-200 text-sm" />
+          </button>
+        )}
+
+        <div className="flex items-center gap-3">
+          <div className="w-11 h-11 rounded-xl bg-cyan-500/15 border border-cyan-400/40 flex items-center justify-center flex-shrink-0">
+            <FaShieldAlt className="text-[#00ffdc] text-lg" aria-hidden="true" />
+          </div>
+          <div>
+            <p className="font-cascadia text-[11px] uppercase tracking-wider text-[#00ffdc]">
+              Protected Route · /admin
+            </p>
+            <h2 id="admin-login-heading" className="text-xl font-bold text-white">
+              Admin Sign In
+            </h2>
+          </div>
+        </div>
+        <p className="text-xs text-slate-300 mt-3 leading-relaxed">
+          Sign in with your verified owner account. Credentials are checked by Firebase Auth or server session only; zero secrets are stored in client code.
+        </p>
+      </div>
+
+      <form onSubmit={handleSubmit} className="p-7 space-y-5">
+        <div>
+          <label
+            htmlFor="admin-email-input"
+            className="block font-cascadia text-xs font-semibold text-slate-200 mb-1.5"
+          >
+            Owner Email
+          </label>
+          <div className="relative">
+            <FaEnvelope
+              className="absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400 text-sm"
+              aria-hidden="true"
+            />
+            <input
+              id="admin-email-input"
+              name="email"
+              type="email"
+              autoComplete="username"
+              value={formData.email}
+              onChange={(e) => setFormData((prev) => ({ ...prev, email: e.target.value }))}
+              disabled={isLocked || isSubmitting}
+              className="w-full pl-10 pr-4 py-3 bg-[#070d1f] border border-white/15 rounded-xl text-sm text-white placeholder-slate-400 focus:outline-none focus:border-[#00ffdc] focus:ring-2 focus:ring-[#00ffdc]/25 disabled:opacity-50"
+              required
+            />
+          </div>
+        </div>
+
+        <div>
+          <label
+            htmlFor="admin-password-input"
+            className="block font-cascadia text-xs font-semibold text-slate-200 mb-1.5"
+          >
+            Password
+          </label>
+          <div className="relative">
+            <FaLock
+              className="absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400 text-sm"
+              aria-hidden="true"
+            />
+            <input
+              id="admin-password-input"
+              name="password"
+              type={showPassword ? 'text' : 'password'}
+              autoComplete="current-password"
+              placeholder="Enter admin password"
+              value={formData.password}
+              onChange={(e) => setFormData((prev) => ({ ...prev, password: e.target.value }))}
+              disabled={isLocked || isSubmitting}
+              className="w-full pl-10 pr-11 py-3 bg-[#070d1f] border border-white/15 rounded-xl text-sm text-white placeholder-slate-400 focus:outline-none focus:border-[#00ffdc] focus:ring-2 focus:ring-[#00ffdc]/25 disabled:opacity-50"
+              required
+            />
+            <button
+              type="button"
+              onClick={() => setShowPassword((prev) => !prev)}
+              disabled={isLocked}
+              aria-label={showPassword ? 'Hide password' : 'Show password'}
+              className="absolute right-3 top-1/2 -translate-y-1/2 p-1.5 text-slate-300 hover:text-[#00ffdc]"
+            >
+              {showPassword ? <FaEyeSlash /> : <FaEye />}
+            </button>
+          </div>
+        </div>
+
+        <AnimatePresence>
+          {error && (
+            <motion.div
+              initial={{ opacity: 0, y: -6 }}
+              animate={{ opacity: 1, y: 0 }}
+              exit={{ opacity: 0, y: -6 }}
+              role="alert"
+              className="bg-red-500/15 border border-red-400/40 rounded-xl p-3.5 flex items-start gap-2.5"
+            >
+              <FaExclamationTriangle className="text-red-300 flex-shrink-0 mt-0.5 text-sm" aria-hidden="true" />
+              <p className="text-red-200 text-xs leading-relaxed">{error}</p>
+            </motion.div>
+          )}
+        </AnimatePresence>
+
+        {lockoutTimer > 0 && (
+          <div className="bg-amber-500/15 border border-amber-400/40 rounded-xl p-3.5 flex items-center gap-2.5 text-xs text-amber-200">
+            <FaClock className="flex-shrink-0" aria-hidden="true" />
+            <span>
+              Locked ({Math.floor(lockoutTimer / 60)}:{String(lockoutTimer % 60).padStart(2, '0')})
+            </span>
+          </div>
+        )}
+
+        <button
+          type="submit"
+          disabled={isLocked || isSubmitting}
+          className="w-full min-h-[44px] py-3 px-5 rounded-xl bg-[#00ffdc] text-[#060010] font-bold text-sm hover:bg-cyan-300 transition-colors disabled:opacity-50 disabled:cursor-not-allowed flex items-center justify-center gap-2"
+        >
+          <FaShieldAlt className="w-3.5 h-3.5" aria-hidden="true" />
+          <span>{isSubmitting ? 'Verifying Session...' : 'Sign In to Dashboard'}</span>
+        </button>
+
+        {!inline && (
+          <p className="text-[11px] font-cascadia text-slate-400 text-center">
+            Press Esc to close
+          </p>
+        )}
+      </form>
+    </motion.div>
+  );
+
+  if (inline) {
+    return card;
+  }
 
   return (
     <motion.div
@@ -78,154 +237,7 @@ const AdminLogin = ({ isOpen, onClose, onSuccess }) => {
       className="fixed inset-0 bg-black/80 backdrop-blur-md flex items-center justify-center z-[9999] p-4"
       onClick={handleClose}
     >
-      <motion.div
-        initial={{ scale: 0.8, opacity: 0 }}
-        animate={{ scale: 1, opacity: 1 }}
-        exit={{ scale: 0.8, opacity: 0 }}
-        transition={{ type: "spring", stiffness: 300, damping: 30 }}
-        className="relative max-w-md w-full bg-slate-900/95 backdrop-blur-xl rounded-3xl border border-white/10 shadow-2xl overflow-hidden"
-        onClick={(e) => e.stopPropagation()}
-      >
-        {/* Header */}
-        <div className="relative p-8 text-center">
-          <div className="absolute top-4 right-4">
-            <button 
-              onClick={handleClose}
-              className="bg-red-500/20 hover:bg-red-500/30 backdrop-blur-md p-2 rounded-full border border-red-400/30 transition-all duration-300 group"
-            >
-              <FaTimes className="text-red-300 group-hover:text-red-200 text-sm" />
-            </button>
-          </div>
-
-          <div className="flex justify-center mb-6">
-            <div className="p-4 bg-gradient-to-r from-cyan-600 to-emerald-600 rounded-full">
-              <FaShieldAlt className="text-white text-3xl" />
-            </div>
-          </div>
-          
-          <h2 className="text-2xl font-bold text-white mb-2">Admin Login</h2>
-          <p className="text-slate-400">Enter your credentials to access admin panel</p>
-        </div>
-
-        {/* Login Form */}
-        <div className="px-8 pb-8">
-          <form onSubmit={handleSubmit} className="space-y-6">
-            {/* Username Field */}
-            <div className="group">
-              <div className="relative">
-                <FaUser className="absolute left-4 top-1/2 transform -translate-y-1/2 text-slate-400 group-focus-within:text-cyan-400 transition-colors duration-300" />
-                <input
-                  type="text"
-                  placeholder="Username"
-                  value={formData.username}
-                  onChange={(e) => setFormData(prev => ({ ...prev, username: e.target.value }))}
-                  disabled={isLocked}
-                  className="w-full pl-12 pr-4 py-4 bg-slate-800/50 border border-slate-600/50 rounded-xl text-white placeholder-slate-400 focus:border-cyan-400 focus:ring-2 focus:ring-cyan-400/20 transition-all duration-300 disabled:opacity-50 disabled:cursor-not-allowed"
-                  required
-                />
-              </div>
-            </div>
-
-            {/* Password Field */}
-            <div className="group">
-              <div className="relative">
-                <FaLock className="absolute left-4 top-1/2 transform -translate-y-1/2 text-slate-400 group-focus-within:text-cyan-400 transition-colors duration-300" />
-                <input
-                  type={showPassword ? "text" : "password"}
-                  placeholder="Password"
-                  value={formData.password}
-                  onChange={(e) => setFormData(prev => ({ ...prev, password: e.target.value }))}
-                  disabled={isLocked}
-                  className="w-full pl-12 pr-12 py-4 bg-slate-800/50 border border-slate-600/50 rounded-xl text-white placeholder-slate-400 focus:border-cyan-400 focus:ring-2 focus:ring-cyan-400/20 transition-all duration-300 disabled:opacity-50 disabled:cursor-not-allowed"
-                  required
-                />
-                <button
-                  type="button"
-                  onClick={() => setShowPassword(!showPassword)}
-                  disabled={isLocked}
-                  className="absolute right-4 top-1/2 transform -translate-y-1/2 text-slate-400 hover:text-cyan-400 transition-colors duration-300 disabled:opacity-50"
-                >
-                  {showPassword ? <FaEyeSlash /> : <FaEye />}
-                </button>
-              </div>
-            </div>
-
-            {/* Error Message */}
-            <AnimatePresence>
-              {error && (
-                <motion.div
-                  initial={{ opacity: 0, y: -10 }}
-                  animate={{ opacity: 1, y: 0 }}
-                  exit={{ opacity: 0, y: -10 }}
-                  className="bg-red-500/20 border border-red-400/30 rounded-xl p-4 flex items-center gap-3"
-                >
-                  <FaExclamationTriangle className="text-red-400 flex-shrink-0" />
-                  <p className="text-red-300 text-sm">{error}</p>
-                </motion.div>
-              )}
-            </AnimatePresence>
-
-            {/* Lockout Timer */}
-            <AnimatePresence>
-              {lockoutTimer > 0 && (
-                <motion.div
-                  initial={{ opacity: 0, y: -10 }}
-                  animate={{ opacity: 1, y: 0 }}
-                  exit={{ opacity: 0, y: -10 }}
-                  className="bg-orange-500/20 border border-orange-400/30 rounded-xl p-4 flex items-center gap-3"
-                >
-                  <FaClock className="text-orange-400 flex-shrink-0" />
-                  <div className="text-orange-300 text-sm">
-                    <p>Account terkunci</p>
-                    <p className="font-mono">
-                      {Math.floor(lockoutTimer / 60)}:{String(lockoutTimer % 60).padStart(2, '0')}
-                    </p>
-                  </div>
-                </motion.div>
-              )}
-            </AnimatePresence>
-
-            {/* Login Attempts Warning */}
-            {loginAttempts > 0 && loginAttempts < 3 && !isLocked && (
-              <div className="bg-yellow-500/20 border border-yellow-400/30 rounded-xl p-3">
-                <p className="text-yellow-300 text-sm text-center">
-                  Login attempts: {loginAttempts}/3
-                </p>
-              </div>
-            )}
-
-            {/* Submit Button */}
-            <motion.button
-              type="submit"
-              disabled={isSubmitting || isLocked}
-              whileHover={{ scale: isSubmitting || isLocked ? 1 : 1.02 }}
-              whileTap={{ scale: isSubmitting || isLocked ? 1 : 0.98 }}
-              className="w-full bg-gradient-to-r from-cyan-600 to-emerald-600 hover:from-cyan-500 hover:to-emerald-500 text-white font-semibold py-4 px-8 rounded-xl transition-all duration-300 flex items-center justify-center gap-3 shadow-lg hover:shadow-cyan-500/25 disabled:opacity-50 disabled:cursor-not-allowed"
-            >
-              {isSubmitting ? (
-                <div className="w-6 h-6 border-2 border-white border-t-transparent rounded-full animate-spin"></div>
-              ) : isLocked ? (
-                <>
-                  <FaLock />
-                  <span>Account Locked</span>
-                </>
-              ) : (
-                <>
-                  <FaShieldAlt />
-                  <span>Login as Admin</span>
-                </>
-              )}
-            </motion.button>
-          </form>
-
-          {/* Security Notice */}
-          <div className="mt-6 p-4 bg-slate-800/30 rounded-xl border border-slate-700/30">
-            <p className="text-slate-400 text-xs text-center">
-              🔒 Secure admin access - Sessions expire after 30 minutes
-            </p>
-          </div>
-        </div>
-      </motion.div>
+      {card}
     </motion.div>
   );
 };

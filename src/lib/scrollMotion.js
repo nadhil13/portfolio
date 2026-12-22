@@ -1,13 +1,12 @@
 // src/lib/scrollMotion.js
 // ------------------------------------------------------------------
-// Premium motion layer for the portfolio:
-//   1. Lenis smooth scrolling, synced to GSAP's ticker.
-//   2. GSAP ScrollTrigger word-by-word reveals for headings
-//      (h1/h2/h3) — each word rises out of a mask as you scroll.
-// This module is side-effect only: importing it once (in main.jsx)
-// activates everything. It watches the DOM, so sections mounted
-// later (after the preloader) are picked up automatically.
-// Respects prefers-reduced-motion: then nothing is touched.
+// Bidirectional GSAP ScrollTrigger + Lenis motion layer:
+//   1. Lenis smooth scroll synced to GSAP ticker & ScrollTrigger.update.
+//   2. Bidirectional word-by-word masked heading reveals (play down, reverse up).
+//   3. Bidirectional scrub clip-path + elevation + scale reveals on [data-scroll-reveal]
+//      sections and panels (opens smoothly scrolling down, closes smoothly scrolling up).
+//   4. Gentle desktop-only parallax on [data-scroll-parallax] containers.
+//   5. Respects prefers-reduced-motion and skips /admin workspace cleanly.
 // ------------------------------------------------------------------
 import Lenis from 'lenis';
 import gsap from 'gsap';
@@ -19,8 +18,12 @@ const prefersReduced =
   typeof window !== 'undefined' &&
   window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
+const isMobileViewport = () =>
+  typeof window !== 'undefined' && window.matchMedia('(max-width: 767px)').matches;
+
 /* ---------------- injected styles ---------------- */
 const css = `
+html, body { overflow-x: clip; }
 html.lenis, html.lenis body { height: auto; }
 .lenis.lenis-smooth { scroll-behavior: auto !important; }
 .lenis.lenis-smooth [data-lenis-prevent] { overscroll-behavior: contain; }
@@ -37,11 +40,11 @@ if (typeof document !== 'undefined' && !document.querySelector('style[data-scrol
 
 /* ---------------- Lenis smooth scroll ---------------- */
 let lenis = null;
-if (!prefersReduced) {
+if (!prefersReduced && typeof window !== 'undefined') {
   lenis = new Lenis({
     duration: 1.15,
     smoothWheel: true,
-    touchMultiplier: 1.4,
+    touchMultiplier: 1.35
   });
   lenis.on('scroll', ScrollTrigger.update);
   gsap.ticker.add((time) => {
@@ -52,28 +55,30 @@ if (!prefersReduced) {
 }
 
 /* Smooth in-page anchor navigation through Lenis */
-document.addEventListener('click', (event) => {
-  const anchor = event.target.closest('a[href^="#"]');
-  if (!anchor) return;
-  const hash = anchor.getAttribute('href');
-  if (!hash || hash.length < 2) return;
-  const target = document.querySelector(hash);
-  if (!target) return;
-  event.preventDefault();
-  if (lenis) {
-    lenis.scrollTo(target, { offset: -72, duration: 1.4 });
-  } else {
-    target.scrollIntoView({ behavior: 'smooth' });
-  }
-});
+if (typeof document !== 'undefined') {
+  document.addEventListener('click', (event) => {
+    const anchor = event.target.closest('a[href^="#"]');
+    if (!anchor) return;
+    const hash = anchor.getAttribute('href');
+    if (!hash || hash.length < 2) return;
+    const target = document.querySelector(hash);
+    if (!target) return;
+    event.preventDefault();
+    if (lenis) {
+      lenis.scrollTo(target, { offset: -96, duration: 1.35 });
+    } else {
+      const top = target.getBoundingClientRect().top + window.scrollY - 96;
+      window.scrollTo({ top: Math.max(0, top), behavior: 'smooth' });
+    }
+  });
+}
 
-/* ---------------- word splitting ---------------- */
+/* ---------------- word splitting (bidirectional play/reverse) ---------------- */
 function collectWords(el) {
   const words = [];
   const process = (node) => {
     Array.from(node.childNodes).forEach((child) => {
       if (child.nodeType === 3) {
-        // Text node: split into words, keep the spaces between them.
         if (!child.textContent.trim()) return;
         const frag = document.createDocumentFragment();
         child.textContent.split(/(\s+)/).forEach((part) => {
@@ -101,7 +106,6 @@ function collectWords(el) {
           tag === 'IMG' ||
           tag === 'CANVAS'
         ) {
-          // Rich inline element (e.g. LineShadowText): animate as one unit.
           const mask = document.createElement('span');
           mask.className = 'wmask';
           node.insertBefore(mask, child);
@@ -122,9 +126,9 @@ function splitHeading(el) {
   if (el.dataset.wsplit) return false;
   el.dataset.wsplit = '1';
   if (!el.textContent || !el.textContent.trim()) return false;
-  // Never touch headings inside the header/nav/footer or inside
-  // interactive cards (.group) whose text React re-renders in place.
-  if (el.closest('header, nav, footer, .group, [data-no-reveal]')) return false;
+  if (el.closest('header, nav, footer, .group, [data-no-reveal], [data-admin-shell], [role="dialog"]')) {
+    return false;
+  }
   if (el.querySelector('canvas, video, img')) return false;
 
   const words = collectWords(el);
@@ -132,34 +136,139 @@ function splitHeading(el) {
 
   gsap.fromTo(
     words,
-    { yPercent: 115, rotate: 5 },
+    { yPercent: 112, rotate: 4, opacity: 0.08 },
     {
       yPercent: 0,
       rotate: 0,
-      duration: 0.9,
+      opacity: 1,
+      duration: 0.8,
       ease: 'power4.out',
-      stagger: 0.045,
-      scrollTrigger: { trigger: el, start: 'top 88%', once: true },
+      stagger: 0.04,
+      scrollTrigger: {
+        trigger: el,
+        start: 'top 90%',
+        end: 'bottom 8%',
+        toggleActions: 'play none none reverse',
+        invalidateOnRefresh: true
+      }
     }
   );
   return true;
 }
 
-/* ---------------- DOM scanning ---------------- */
+/* ---------------- bidirectional section & panel scrub reveals ---------------- */
+function bindBidirectionalReveal(el) {
+  if (el.dataset.srevealBound) return false;
+  if (el.closest('[data-admin-shell], [role="dialog"]')) return false;
+  el.dataset.srevealBound = '1';
+
+  const mobile = isMobileViewport();
+  const mode = el.getAttribute('data-scroll-reveal') || 'section';
+  const isFooter = mode === 'footer' || el.tagName === 'FOOTER';
+  const yOffset = mobile ? 20 : isFooter ? 28 : mode === 'panel' ? 36 : 44;
+
+  const fromVars = {
+    y: yOffset,
+    scale: mobile ? 0.985 : isFooter ? 0.98 : 0.965,
+    opacity: isFooter ? 0.35 : 0.2,
+    clipPath: mobile
+      ? 'inset(4% 0% 0% 0% round 14px)'
+      : isFooter
+        ? 'inset(6% 0% 0% 0% round 16px)'
+        : 'inset(7% 0% 0% 0% round 22px)'
+  };
+  const toVars = {
+    y: 0,
+    scale: 1,
+    opacity: 1,
+    clipPath: 'inset(0% 0% 0% 0% round 0px)',
+    ease: 'none',
+    scrollTrigger: {
+      trigger: el,
+      start: isFooter ? 'top 99%' : 'top 95%',
+      end: isFooter ? 'bottom 99%' : mobile ? 'top 68%' : 'top 58%',
+      scrub: isFooter ? 0.35 : 0.55,
+      invalidateOnRefresh: true
+    }
+  };
+
+  if (!mobile && !isFooter) {
+    fromVars.filter = 'blur(4px)';
+    toVars.filter = 'blur(0px)';
+  }
+
+  gsap.fromTo(el, fromVars, toVars);
+  return true;
+}
+
+/* ---------------- subtle desktop parallax ---------------- */
+function bindParallax(el) {
+  if (el.dataset.sparallaxBound || isMobileViewport()) return false;
+  if (el.closest('[data-admin-shell], [role="dialog"]')) return false;
+  el.dataset.sparallaxBound = '1';
+
+  gsap.fromTo(
+    el,
+    { yPercent: -3 },
+    {
+      yPercent: 3,
+      ease: 'none',
+      scrollTrigger: {
+        trigger: el,
+        start: 'top bottom',
+        end: 'bottom top',
+        scrub: true,
+        invalidateOnRefresh: true
+      }
+    }
+  );
+  return true;
+}
+
+/* ---------------- DOM scanning & refresh helper ---------------- */
 let scanQueued = false;
 function scan() {
+  if (prefersReduced || typeof document === 'undefined') return;
   if (scanQueued) return;
   scanQueued = true;
   requestAnimationFrame(() => {
     scanQueued = false;
     let changed = 0;
+
     document
       .querySelectorAll('h1:not([data-wsplit]), h2:not([data-wsplit]), h3:not([data-wsplit])')
       .forEach((el) => {
         if (splitHeading(el)) changed += 1;
       });
-    if (changed > 0) ScrollTrigger.refresh();
+
+    document
+      .querySelectorAll('[data-scroll-reveal]:not([data-sreveal-bound])')
+      .forEach((el) => {
+        if (bindBidirectionalReveal(el)) changed += 1;
+      });
+
+    document
+      .querySelectorAll('[data-scroll-parallax]:not([data-sparallax-bound])')
+      .forEach((el) => {
+        if (bindParallax(el)) changed += 1;
+      });
+
+    if (changed > 0) {
+      ScrollTrigger.refresh();
+    }
   });
+}
+
+export function refreshScrollMotion() {
+  if (prefersReduced || typeof window === 'undefined') return;
+  scan();
+  setTimeout(() => {
+    try {
+      ScrollTrigger.refresh();
+    } catch {
+      // Ignore refresh errors during unmount
+    }
+  }, 160);
 }
 
 if (!prefersReduced && typeof document !== 'undefined') {
@@ -167,10 +276,25 @@ if (!prefersReduced && typeof document !== 'undefined') {
   if (document.body) {
     observer.observe(document.body, { childList: true, subtree: true });
   }
-  window.addEventListener('load', scan);
+  if (typeof ResizeObserver !== 'undefined' && document.body) {
+    let resizeTimer = null;
+    const resizeObs = new ResizeObserver(() => {
+      if (resizeTimer) clearTimeout(resizeTimer);
+      resizeTimer = setTimeout(() => {
+        try {
+          ScrollTrigger.refresh();
+        } catch {
+          // Ignore refresh errors
+        }
+      }, 150);
+    });
+    resizeObs.observe(document.body);
+  }
+  window.addEventListener('load', () => {
+    scan();
+    setTimeout(() => ScrollTrigger.refresh(), 500);
+  });
   scan();
-  // The app is fully mounted long before this; stop watching to save cycles.
-  setTimeout(() => observer.disconnect(), 30000);
 }
 
 export default lenis;

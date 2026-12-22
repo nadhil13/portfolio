@@ -1,0 +1,1536 @@
+import React, { useState, useEffect, useMemo, useCallback, useRef } from 'react';
+import {
+  FaArchive,
+  FaBars,
+  FaCertificate,
+  FaCheck,
+  FaCheckCircle,
+  FaClock,
+  FaCloudUploadAlt,
+  FaCog,
+  FaComments,
+  FaDownload,
+  FaEnvelope,
+  FaEnvelopeOpen,
+  FaExternalLinkAlt,
+  FaEye,
+  FaEyeSlash,
+  FaGithub,
+  FaHistory,
+  FaHome,
+  FaInbox,
+  FaPhotoVideo,
+  FaSearch,
+  FaShieldAlt,
+  FaSignOutAlt,
+  FaSyncAlt,
+  FaTachometerAlt,
+  FaTimes,
+  FaTrash,
+  FaUndo
+} from 'react-icons/fa';
+import { useAdmin } from '../../contexts/AdminContext';
+import AdminLogin from '../AdminLogin';
+import AdminProjectsPanel from './AdminProjectsPanel';
+import AdminCertificatesPanel from './AdminCertificatesPanel';
+import AdminMediaPanel from './AdminMediaPanel';
+import {
+  fetchSyncedGitHubRepos,
+  subscribeProjectsCuration,
+  buildMergedProjects
+} from '../../services/githubProjectsService';
+import { subscribeCertificates } from '../../services/certificatesService';
+import {
+  subscribeInquiries,
+  updateInquiry,
+  deleteInquiry,
+  restoreInquiry,
+  exportInquiriesToCsv
+} from '../../services/inquiriesService';
+import {
+  subscribeComments,
+  moderateComment
+} from '../../services/commentsService';
+import { subscribeActivity } from '../../services/activityService';
+import {
+  subscribeSiteSettings,
+  saveSiteSettings,
+  uploadNewCv,
+  DEFAULT_SITE_SETTINGS
+} from '../../services/settingsService';
+
+const NAV_ITEMS = [
+  { id: 'overview', label: 'Overview', icon: FaTachometerAlt },
+  { id: 'inbox', label: 'Inbox', icon: FaInbox },
+  { id: 'comments', label: 'Comments', icon: FaComments },
+  { id: 'projects', label: 'Projects GitHub', icon: FaGithub },
+  { id: 'certificates', label: 'Certificates', icon: FaCertificate },
+  { id: 'media', label: 'Media', icon: FaPhotoVideo },
+  { id: 'activity', label: 'Activity', icon: FaHistory },
+  { id: 'settings', label: 'Settings', icon: FaCog }
+];
+
+function formatWib(iso) {
+  if (!iso) return '-';
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return '-';
+  try {
+    return `${d.toLocaleString('en-GB', {
+      timeZone: 'Asia/Jakarta',
+      day: '2-digit',
+      month: 'short',
+      year: 'numeric',
+      hour: '2-digit',
+      minute: '2-digit',
+      hour12: false
+    }).replace(',', '')} WIB`;
+  } catch {
+    return iso;
+  }
+}
+
+function getInitials(name = '') {
+  const parts = String(name).trim().split(/\s+/).filter(Boolean);
+  if (!parts.length) return 'V';
+  if (parts.length === 1) return parts[0].slice(0, 2).toUpperCase();
+  return `${parts[0][0]}${parts[1][0]}`.toUpperCase();
+}
+
+const AdminDashboard = ({ onExitToPublic }) => {
+  const { isAuthenticated, isLoading, adminUser, authMode, logout } = useAdmin();
+
+  const [activeTab, setActiveTab] = useState('overview');
+  const [sidebarOpen, setSidebarOpen] = useState(false);
+  const [paletteOpen, setPaletteOpen] = useState(false);
+  const [paletteQuery, setPaletteQuery] = useState('');
+
+  // Live datasets
+  const [githubRepos, setGithubRepos] = useState([]);
+  const [curation, setCuration] = useState(null);
+  const [syncMeta, setSyncMeta] = useState({ loading: false, lastSyncedAt: null, stale: false });
+  const [certificates, setCertificates] = useState([]);
+  const [inquiries, setInquiries] = useState([]);
+  const [comments, setComments] = useState([]);
+  const [activity, setActivity] = useState([]);
+  const [settings, setSettings] = useState(DEFAULT_SITE_SETTINGS);
+
+  // Inbox filters & selection
+  const [inboxSearch, setInboxSearch] = useState('');
+  const [inboxFilter, setInboxFilter] = useState('active'); // active | unread | archived | all
+  const [inboxPage, setInboxPage] = useState(1);
+  const [selectedInquiryId, setSelectedInquiryId] = useState(null);
+
+  // Comments filters & bulk selection
+  const [commentSearch, setCommentSearch] = useState('');
+  const [commentFilter, setCommentFilter] = useState('all'); // all | approved | pending | hidden
+  const [commentPage, setCommentPage] = useState(1);
+  const [selectedCommentIds, setSelectedCommentIds] = useState(new Set());
+
+  // Activity filter
+  const [activityFilter, setActivityFilter] = useState('all');
+  const [activityPage, setActivityPage] = useState(1);
+
+  // Settings local draft
+  const [settingsDraft, setSettingsDraft] = useState(DEFAULT_SITE_SETTINGS);
+  const [cvUploadPct, setCvUploadPct] = useState(0);
+  const [cvUploading, setCvUploading] = useState(false);
+
+  // Global Confirm dialog & Undo toast
+  const [confirmState, setConfirmState] = useState(null);
+  const [toast, setToast] = useState(null);
+  const toastTimerRef = useRef(null);
+  const undoExpireRef = useRef(null);
+
+  const notify = useCallback((payload) => {
+    if (toastTimerRef.current) clearTimeout(toastTimerRef.current);
+    if (undoExpireRef.current) {
+      undoExpireRef.current();
+      undoExpireRef.current = null;
+    }
+
+    setToast(payload);
+    if (payload?.onUndoExpire) {
+      undoExpireRef.current = payload.onUndoExpire;
+    }
+
+    toastTimerRef.current = setTimeout(() => {
+      setToast(null);
+      if (undoExpireRef.current) {
+        undoExpireRef.current();
+        undoExpireRef.current = null;
+      }
+    }, payload?.undo ? 8000 : 4200);
+  }, []);
+
+  const handleUndoClick = async () => {
+    if (!toast?.undo) return;
+    if (toastTimerRef.current) clearTimeout(toastTimerRef.current);
+    undoExpireRef.current = null; // Prevent storage cleanup
+    const fn = toast.undo;
+    setToast(null);
+    await fn();
+  };
+
+  const runGitHubSync = useCallback(async (force = false) => {
+    setSyncMeta((prev) => ({ ...prev, loading: true }));
+    const res = await fetchSyncedGitHubRepos({ force });
+    setGithubRepos(Array.isArray(res.repos) ? res.repos : []);
+    setSyncMeta({
+      loading: false,
+      stale: Boolean(res.stale),
+      lastSyncedAt: res.lastSyncedAt || null
+    });
+    if (force) {
+      notify({
+        type: res.ok ? 'success' : 'error',
+        text: res.ok
+          ? `Synced ${res.repos?.length || 0} public GitHub repositories.`
+          : 'GitHub sync failed; showing cached repositories.'
+      });
+    }
+  }, [notify]);
+
+  // Subscribe to all realtime collections ONLY while authenticated
+  useEffect(() => {
+    if (!isAuthenticated) return undefined;
+    runGitHubSync(false);
+    const unsubs = [
+      subscribeProjectsCuration(setCuration),
+      subscribeCertificates({ includeDrafts: true, onUpdate: setCertificates }),
+      subscribeInquiries(setInquiries),
+      subscribeComments({ includeHidden: true, onUpdate: setComments }),
+      subscribeActivity(setActivity),
+      subscribeSiteSettings((next) => {
+        setSettings(next);
+        setSettingsDraft(next);
+      })
+    ];
+    return () => unsubs.forEach((fn) => fn && fn());
+  }, [isAuthenticated, runGitHubSync]);
+
+  // Keyboard shortcuts: Ctrl+K for command palette, Escape closes overlays
+  useEffect(() => {
+    const onKeyDown = (e) => {
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') {
+        e.preventDefault();
+        setPaletteOpen((prev) => !prev);
+      } else if (e.key === 'Escape') {
+        if (confirmState) setConfirmState(null);
+        else if (paletteOpen) setPaletteOpen(false);
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [confirmState, paletteOpen]);
+
+  const mergedProjects = useMemo(
+    () => buildMergedProjects(githubRepos, curation),
+    [githubRepos, curation]
+  );
+
+  // Overview real counts
+  const overviewStats = useMemo(() => {
+    const unreadInquiries = inquiries.filter((i) => !i.archived && i.status === 'unread').length;
+    const pendingOrHiddenComments = comments.filter((c) => c.hidden || c.status === 'pending').length;
+    const approvedComments = comments.filter((c) => !c.hidden && c.status !== 'pending').length;
+    const visibleProjects = mergedProjects.filter((p) => p.visible).length;
+    const publishedCerts = certificates.filter((c) => c.status !== 'draft').length;
+    const draftCerts = certificates.filter((c) => c.status === 'draft').length;
+    const missingCertFiles = certificates.filter((c) => c.missingFile).length;
+    return {
+      unreadInquiries,
+      totalInquiries: inquiries.length,
+      pendingOrHiddenComments,
+      approvedComments,
+      visibleProjects,
+      totalRepos: githubRepos.length,
+      publishedCerts,
+      draftCerts,
+      missingCertFiles
+    };
+  }, [inquiries, comments, mergedProjects, githubRepos, certificates]);
+
+  // Inbox filtered list
+  const filteredInquiries = useMemo(() => {
+    const q = inboxSearch.trim().toLowerCase();
+    return inquiries.filter((i) => {
+      if (inboxFilter === 'active' && i.archived) return false;
+      if (inboxFilter === 'unread' && (i.archived || i.status !== 'unread')) return false;
+      if (inboxFilter === 'archived' && !i.archived) return false;
+      if (!q) return true;
+      return (
+        String(i.name).toLowerCase().includes(q) ||
+        String(i.email).toLowerCase().includes(q) ||
+        String(i.organization).toLowerCase().includes(q) ||
+        String(i.subject).toLowerCase().includes(q) ||
+        String(i.message).toLowerCase().includes(q)
+      );
+    });
+  }, [inquiries, inboxSearch, inboxFilter]);
+
+  const selectedInquiry = useMemo(
+    () => filteredInquiries.find((i) => i.id === selectedInquiryId) || filteredInquiries[0] || null,
+    [filteredInquiries, selectedInquiryId]
+  );
+
+  // Comments filtered list
+  const filteredComments = useMemo(() => {
+    const q = commentSearch.trim().toLowerCase();
+    return comments.filter((c) => {
+      if (commentFilter === 'approved' && (c.hidden || c.status === 'pending')) return false;
+      if (commentFilter === 'pending' && c.status !== 'pending') return false;
+      if (commentFilter === 'hidden' && !c.hidden) return false;
+      if (!q) return true;
+      return (
+        String(c.name).toLowerCase().includes(q) ||
+        String(c.message).toLowerCase().includes(q)
+      );
+    });
+  }, [comments, commentSearch, commentFilter]);
+
+  const filteredActivity = useMemo(() => {
+    if (activityFilter === 'all') return activity;
+    return activity.filter((a) => a.type === activityFilter);
+  }, [activity, activityFilter]);
+
+  // Global search / command palette hits
+  const paletteHits = useMemo(() => {
+    const q = paletteQuery.trim().toLowerCase();
+    const hits = [];
+    NAV_ITEMS.forEach((item) => {
+      if (!q || item.label.toLowerCase().includes(q)) {
+        hits.push({
+          id: `nav-${item.id}`,
+          kind: 'Section',
+          title: item.label,
+          subtitle: 'Jump to section',
+          action: () => setActiveTab(item.id)
+        });
+      }
+    });
+    if (q) {
+      mergedProjects
+        .filter((p) => String(p.title).toLowerCase().includes(q) || String(p.repoKey).toLowerCase().includes(q))
+        .slice(0, 4)
+        .forEach((p) =>
+          hits.push({
+            id: `proj-${p.repoKey}`,
+            kind: 'Project',
+            title: p.title,
+            subtitle: p.repoKey,
+            action: () => setActiveTab('projects')
+          })
+        );
+      certificates
+        .filter((c) => String(c.title).toLowerCase().includes(q) || String(c.issuer).toLowerCase().includes(q))
+        .slice(0, 4)
+        .forEach((c) =>
+          hits.push({
+            id: `cert-${c.id}`,
+            kind: 'Certificate',
+            title: c.title,
+            subtitle: c.issuer,
+            action: () => setActiveTab('certificates')
+          })
+        );
+      inquiries
+        .filter((i) => String(i.name).toLowerCase().includes(q) || String(i.subject).toLowerCase().includes(q))
+        .slice(0, 3)
+        .forEach((i) =>
+          hits.push({
+            id: `inq-${i.id}`,
+            kind: 'Inbox',
+            title: i.subject || i.name,
+            subtitle: `${i.name} · ${i.opportunityType}`,
+            action: () => {
+              setSelectedInquiryId(i.id);
+              setActiveTab('inbox');
+            }
+          })
+        );
+    }
+    return hits;
+  }, [paletteQuery, mergedProjects, certificates, inquiries]);
+
+  // Bulk comment moderation
+  const handleBulkCommentAction = async (mode) => {
+    const ids = Array.from(selectedCommentIds);
+    if (ids.length === 0) return;
+
+    const run = async () => {
+      for (const id of ids) {
+        if (mode === 'approve') {
+          await moderateComment(id, { hidden: false, status: 'approved', deleted: false });
+        } else if (mode === 'hide') {
+          await moderateComment(id, { hidden: true, status: 'hidden', deleted: false });
+        } else if (mode === 'delete') {
+          await moderateComment(id, { hidden: true, status: 'hidden', deleted: true });
+        }
+      }
+      setSelectedCommentIds(new Set());
+      notify({
+        type: 'success',
+        text: `Applied "${mode}" to ${ids.length} comment(s).`,
+        ...(mode === 'delete'
+          ? {
+              undo: async () => {
+                for (const id of ids) {
+                  await moderateComment(id, { hidden: false, status: 'approved', deleted: false });
+                }
+              }
+            }
+          : {})
+      });
+    };
+
+    if (mode === 'delete') {
+      setConfirmState({
+        title: 'Delete Selected Comments',
+        message: `Remove ${ids.length} selected comment(s) from public view?`,
+        onConfirm: run
+      });
+    } else {
+      await run();
+    }
+  };
+
+  // Locked gate before authentication
+  if (isLoading) {
+    return (
+      <div
+        data-admin-shell="true"
+        className="min-h-screen bg-[#060010] text-white flex items-center justify-center p-6"
+      >
+        <div className="font-cascadia text-xs text-cyan-200 flex items-center gap-2.5">
+          <FaSyncAlt className="animate-spin text-[#00ffdc]" />
+          <span>Verifying admin session...</span>
+        </div>
+      </div>
+    );
+  }
+
+  if (!isAuthenticated) {
+    return (
+      <div
+        data-admin-shell="true"
+        className="min-h-screen bg-[#060010] text-white flex flex-col items-center justify-center p-4 gap-5"
+        style={{
+          backgroundImage:
+            'linear-gradient(rgba(0,255,220,0.04) 1px, transparent 1px), linear-gradient(90deg, rgba(0,255,220,0.04) 1px, transparent 1px)',
+          backgroundSize: '36px 36px'
+        }}
+      >
+        <AdminLogin isOpen={true} inline={true} onSuccess={() => {}} onClose={onExitToPublic} />
+        <button
+          type="button"
+          onClick={onExitToPublic}
+          className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-[#0b1124] border border-white/15 text-xs font-cascadia text-slate-300 hover:border-[#00ffdc] hover:text-[#00ffdc]"
+        >
+          <FaHome />
+          <span>Return to Public Portfolio</span>
+        </button>
+      </div>
+    );
+  }
+
+  const PAGE_SIZE = 8;
+  const pagedInquiries = filteredInquiries.slice((inboxPage - 1) * PAGE_SIZE, inboxPage * PAGE_SIZE);
+  const pagedComments = filteredComments.slice((commentPage - 1) * PAGE_SIZE, commentPage * PAGE_SIZE);
+  const pagedActivity = filteredActivity.slice((activityPage - 1) * 12, activityPage * 12);
+
+  return (
+    <div
+      data-admin-shell="true"
+      className="min-h-screen bg-[#060010] text-slate-100 flex"
+      style={{
+        backgroundImage:
+          'linear-gradient(rgba(0,255,220,0.03) 1px, transparent 1px), linear-gradient(90deg, rgba(0,255,220,0.03) 1px, transparent 1px)',
+        backgroundSize: '32px 32px'
+      }}
+    >
+      {/* Mobile sidebar backdrop */}
+      {sidebarOpen && (
+        <div
+          className="fixed inset-0 z-40 bg-black/70 lg:hidden"
+          onClick={() => setSidebarOpen(false)}
+        />
+      )}
+
+      {/* Left Sidebar */}
+      <aside
+        className={`fixed lg:sticky top-0 left-0 z-50 h-screen w-64 bg-[#080d1e] border-r border-white/10 flex flex-col transition-transform duration-200 ${
+          sidebarOpen ? 'translate-x-0' : '-translate-x-full lg:translate-x-0'
+        }`}
+      >
+        <div className="p-5 border-b border-white/10 flex items-center justify-between gap-2">
+          <div className="flex items-center gap-2.5 min-w-0">
+            <div className="w-9 h-9 rounded-xl bg-cyan-500/15 border border-cyan-400/45 flex items-center justify-center flex-shrink-0">
+              <FaShieldAlt className="text-[#00ffdc] text-sm" />
+            </div>
+            <div className="min-w-0">
+              <p className="font-moderniz text-xs text-[#00ffdc] truncate">ADMIN CONSOLE</p>
+              <p className="font-cascadia text-[10px] text-slate-400 truncate">
+                {adminUser?.email || 'nadhil564@gmail.com'}
+              </p>
+            </div>
+          </div>
+          <button
+            type="button"
+            onClick={() => setSidebarOpen(false)}
+            aria-label="Close sidebar"
+            className="lg:hidden p-1.5 rounded-lg text-slate-300 hover:text-white"
+          >
+            <FaTimes />
+          </button>
+        </div>
+
+        <nav aria-label="Admin navigation" className="flex-1 overflow-y-auto p-3 space-y-1">
+          {NAV_ITEMS.map((item) => {
+            const Icon = item.icon;
+            const active = activeTab === item.id;
+            const badge =
+              item.id === 'inbox' && overviewStats.unreadInquiries > 0
+                ? overviewStats.unreadInquiries
+                : item.id === 'comments' && overviewStats.pendingOrHiddenComments > 0
+                  ? overviewStats.pendingOrHiddenComments
+                  : item.id === 'certificates' && overviewStats.missingCertFiles > 0
+                    ? `${overviewStats.missingCertFiles}!`
+                    : null;
+
+            return (
+              <button
+                key={item.id}
+                type="button"
+                onClick={() => {
+                  setActiveTab(item.id);
+                  setSidebarOpen(false);
+                }}
+                className={`w-full flex items-center justify-between gap-2 px-3.5 py-2.5 rounded-xl text-xs sm:text-sm font-medium transition-colors ${
+                  active
+                    ? 'bg-cyan-500/15 border border-[#00ffdc]/50 text-[#00ffdc] font-semibold'
+                    : 'border border-transparent text-slate-300 hover:bg-white/[0.04] hover:text-white'
+                }`}
+              >
+                <span className="flex items-center gap-2.5 truncate">
+                  <Icon className="w-4 h-4 flex-shrink-0" aria-hidden="true" />
+                  <span className="truncate">{item.label}</span>
+                </span>
+                {badge !== null && (
+                  <span className="px-1.5 py-0.5 rounded-md bg-cyan-500/20 text-[#00ffdc] font-cascadia text-[10px] font-bold">
+                    {badge}
+                  </span>
+                )}
+              </button>
+            );
+          })}
+        </nav>
+
+        <div className="p-3 border-t border-white/10 space-y-2">
+          <button
+            type="button"
+            onClick={onExitToPublic}
+            className="w-full flex items-center justify-center gap-2 px-3 py-2 rounded-xl bg-[#0b1124] border border-white/15 text-xs font-semibold text-slate-200 hover:border-[#00ffdc] hover:text-[#00ffdc]"
+          >
+            <FaExternalLinkAlt className="w-3 h-3" />
+            <span>View Public Site</span>
+          </button>
+          <button
+            type="button"
+            onClick={logout}
+            className="w-full flex items-center justify-center gap-2 px-3 py-2 rounded-xl bg-red-500/15 border border-red-400/35 text-xs font-semibold text-red-200 hover:bg-red-500/25"
+          >
+            <FaSignOutAlt className="w-3.5 h-3.5" />
+            <span>Logout &amp; Lock</span>
+          </button>
+        </div>
+      </aside>
+
+      {/* Main Column */}
+      <div className="flex-1 min-w-0 flex flex-col">
+        {/* Topbar */}
+        <header className="sticky top-0 z-30 bg-[#080d1e]/95 backdrop-blur-md border-b border-white/10 px-4 sm:px-6 py-3 flex flex-wrap items-center justify-between gap-3">
+          <div className="flex items-center gap-3 min-w-0">
+            <button
+              type="button"
+              onClick={() => setSidebarOpen(true)}
+              aria-label="Open admin menu"
+              className="lg:hidden p-2 rounded-lg bg-[#0b1124] border border-white/15 text-[#00ffdc]"
+            >
+              <FaBars />
+            </button>
+
+            <button
+              type="button"
+              onClick={() => setPaletteOpen(true)}
+              className="flex items-center gap-2.5 px-3.5 py-2 rounded-xl bg-[#0b1124] border border-white/15 text-xs text-slate-300 hover:border-cyan-400/45 min-w-[180px] sm:min-w-[260px]"
+            >
+              <FaSearch className="text-slate-400" />
+              <span className="truncate">Search projects, certs, inbox...</span>
+              <kbd className="ml-auto hidden sm:inline px-1.5 py-0.5 rounded bg-slate-800 font-cascadia text-[10px] text-slate-300">
+                Ctrl K
+              </kbd>
+            </button>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2 font-cascadia text-[11px]">
+            <span className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-[#0b1124] border border-white/10 text-cyan-200">
+              <FaSyncAlt className={`w-2.5 h-2.5 ${syncMeta.loading ? 'animate-spin' : ''}`} />
+              <span>GitHub: {syncMeta.loading ? 'Syncing' : `${githubRepos.length} repos`}</span>
+            </span>
+            <span
+              className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-[#0b1124] border ${
+                authMode === 'firebase'
+                  ? 'border-emerald-400/35 text-emerald-300'
+                  : 'border-amber-400/35 text-amber-200'
+              }`}
+              title={
+                authMode === 'firebase'
+                  ? 'Edits & uploads sync globally via Firebase Firestore & Storage.'
+                  : 'Local server session active. Enable Firebase Auth + rules for global cross-device sync.'
+              }
+            >
+              <span
+                className={`w-1.5 h-1.5 rounded-full ${
+                  authMode === 'firebase' ? 'bg-emerald-400' : 'bg-amber-400'
+                }`}
+              />
+              <span>{authMode === 'firebase' ? 'Cloud Sync: Live' : 'Local Sync Mode'}</span>
+            </span>
+            <button
+              type="button"
+              onClick={logout}
+              className="hidden sm:inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-red-500/15 border border-red-400/35 text-red-200 hover:bg-red-500/25"
+            >
+              <FaSignOutAlt className="w-3 h-3" />
+              <span>Logout</span>
+            </button>
+          </div>
+        </header>
+
+        {/* Workspace Content */}
+        <main className="flex-1 p-4 sm:p-6 lg:p-8 max-w-7xl w-full mx-auto space-y-6">
+          {/* 1. OVERVIEW */}
+          {activeTab === 'overview' && (
+            <div className="space-y-6">
+              <div>
+                <p className="font-cascadia text-xs uppercase tracking-wider text-[#00ffdc]">
+                  Live Telemetry · Zero Dummy Data
+                </p>
+                <h1 className="text-2xl font-bold text-white mt-0.5">Portfolio Operations Overview</h1>
+              </div>
+
+              {authMode !== 'firebase' && (
+                <div className="rounded-2xl bg-amber-500/10 border border-amber-400/35 p-4 text-xs text-amber-100 leading-relaxed">
+                  <strong className="text-amber-300">Local Sync Mode active:</strong> You are signed in via local server session. Changes are previewed on this browser only. For <strong>100% free global cloud sync (Spark plan, no credit card / no Firebase Storage needed)</strong>, enable Firebase Auth (Email/Password for <code>nadhil564@gmail.com</code>) and publish <code>firestore.rules</code>, then sign in with your Firebase password.
+                </div>
+              )}
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+                {[
+                  {
+                    label: 'Unread Inquiries',
+                    value: overviewStats.unreadInquiries,
+                    sub: `${overviewStats.totalInquiries} total in Inbox`,
+                    tab: 'inbox'
+                  },
+                  {
+                    label: 'Comments Moderation',
+                    value: overviewStats.pendingOrHiddenComments,
+                    sub: `${overviewStats.approvedComments} public approved`,
+                    tab: 'comments'
+                  },
+                  {
+                    label: 'Visible Projects',
+                    value: overviewStats.visibleProjects,
+                    sub: `${overviewStats.totalRepos} GitHub repos synced`,
+                    tab: 'projects'
+                  },
+                  {
+                    label: 'Published Certificates',
+                    value: overviewStats.publishedCerts,
+                    sub: `${overviewStats.draftCerts} draft · ${overviewStats.missingCertFiles} missing file`,
+                    tab: 'certificates'
+                  }
+                ].map((card) => (
+                  <button
+                    key={card.label}
+                    type="button"
+                    onClick={() => setActiveTab(card.tab)}
+                    className="text-left p-5 rounded-2xl bg-[#0b1124] border border-white/10 hover:border-cyan-400/50 transition-colors space-y-1.5"
+                  >
+                    <p className="font-cascadia text-[11px] uppercase tracking-wider text-slate-300">
+                      {card.label}
+                    </p>
+                    <p className="font-cascadia text-3xl font-bold text-[#00ffdc] tabular-nums">
+                      {card.value}
+                    </p>
+                    <p className="text-xs text-slate-400">{card.sub}</p>
+                  </button>
+                ))}
+              </div>
+
+              <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
+                <div className="lg:col-span-5 rounded-2xl bg-[#0b1124] border border-white/10 p-5 space-y-4">
+                  <h2 className="text-sm font-bold text-white uppercase font-cascadia tracking-wider text-cyan-200">
+                    Sync &amp; Quick Actions
+                  </h2>
+                  <div className="text-xs space-y-2 font-cascadia text-slate-300">
+                    <p>Last GitHub Sync: {formatWib(syncMeta.lastSyncedAt)}</p>
+                    <p>Active CV File: {settings.cvFileName}</p>
+                    <p>Public Email: {settings.email}</p>
+                  </div>
+                  <div className="grid grid-cols-2 gap-2.5 pt-2">
+                    <button
+                      type="button"
+                      onClick={() => setActiveTab('certificates')}
+                      className="px-3 py-2.5 rounded-xl bg-[#00ffdc] text-[#060010] font-bold text-xs hover:bg-cyan-300"
+                    >
+                      Upload Certificate
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => runGitHubSync(true)}
+                      className="px-3 py-2.5 rounded-xl bg-[#141f3d] border border-cyan-400/35 text-white font-semibold text-xs hover:border-[#00ffdc]"
+                    >
+                      Sync GitHub Now
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setActiveTab('projects')}
+                      className="px-3 py-2.5 rounded-xl bg-[#070d1f] border border-white/15 text-slate-200 font-semibold text-xs hover:border-cyan-400/45"
+                    >
+                      Manage Covers
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setActiveTab('settings')}
+                      className="px-3 py-2.5 rounded-xl bg-[#070d1f] border border-white/15 text-slate-200 font-semibold text-xs hover:border-cyan-400/45"
+                    >
+                      Upload New CV
+                    </button>
+                  </div>
+                </div>
+
+                <div className="lg:col-span-7 rounded-2xl bg-[#0b1124] border border-white/10 p-5 space-y-3">
+                  <div className="flex items-center justify-between">
+                    <h2 className="text-sm font-bold uppercase font-cascadia tracking-wider text-cyan-200">
+                      Recent Activity
+                    </h2>
+                    <button
+                      type="button"
+                      onClick={() => setActiveTab('activity')}
+                      className="font-cascadia text-xs text-[#00ffdc] hover:underline"
+                    >
+                      View All
+                    </button>
+                  </div>
+                  {activity.length === 0 ? (
+                    <p className="text-xs text-slate-400 py-4">No activity logged yet.</p>
+                  ) : (
+                    <ul className="divide-y divide-white/10 text-xs">
+                      {activity.slice(0, 6).map((ev) => (
+                        <li key={ev.id} className="py-2.5 flex items-start justify-between gap-3">
+                          <div className="min-w-0">
+                            <span className="font-semibold text-white">{ev.action}</span>
+                            {ev.target && <span className="text-cyan-200"> · {ev.target}</span>}
+                            {ev.detail && <p className="text-slate-400 text-[11px]">{ev.detail}</p>}
+                          </div>
+                          <span className="font-cascadia text-[10px] text-slate-400 flex-shrink-0">
+                            {formatWib(ev.timestamp)}
+                          </span>
+                        </li>
+                      ))}
+                    </ul>
+                  )}
+                </div>
+              </div>
+            </div>
+          )}
+
+          {/* 2. INBOX */}
+          {activeTab === 'inbox' && (
+            <div className="space-y-5">
+              <div className="flex flex-wrap items-center justify-between gap-4 bg-[#0b1124] border border-white/10 rounded-2xl p-4">
+                <div>
+                  <h2 className="text-lg font-bold text-white">Inquiries Inbox</h2>
+                  <p className="font-cascadia text-xs text-slate-300">
+                    Submissions from Let&apos;s Build Something Useful ({inquiries.length} total, {overviewStats.unreadInquiries} unread).
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  disabled={inquiries.length === 0}
+                  onClick={() => exportInquiriesToCsv(filteredInquiries)}
+                  className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-[#141f3d] border border-cyan-400/35 text-xs font-semibold text-white hover:border-[#00ffdc] disabled:opacity-40"
+                >
+                  <FaDownload className="w-3 h-3 text-[#00ffdc]" />
+                  <span>Export CSV</span>
+                </button>
+              </div>
+
+              <div className="grid grid-cols-1 md:grid-cols-12 gap-3">
+                <div className="md:col-span-8 relative">
+                  <FaSearch className="absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400 text-xs" />
+                  <input
+                    type="search"
+                    value={inboxSearch}
+                    onChange={(e) => {
+                      setInboxSearch(e.target.value);
+                      setInboxPage(1);
+                    }}
+                    placeholder="Search sender, organization, subject, or message..."
+                    aria-label="Search inbox"
+                    className="w-full pl-9 pr-3 py-2.5 rounded-xl bg-[#0b1124] border border-white/15 text-xs sm:text-sm text-white"
+                  />
+                </div>
+                <select
+                  value={inboxFilter}
+                  onChange={(e) => {
+                    setInboxFilter(e.target.value);
+                    setInboxPage(1);
+                  }}
+                  aria-label="Filter inbox"
+                  className="md:col-span-4 px-3 py-2.5 rounded-xl bg-[#0b1124] border border-white/15 text-xs sm:text-sm text-white"
+                >
+                  <option value="active">Active (Non-Archived)</option>
+                  <option value="unread">Unread Only</option>
+                  <option value="archived">Archived</option>
+                  <option value="all">All Messages</option>
+                </select>
+              </div>
+
+              <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
+                <div className="lg:col-span-5 rounded-2xl bg-[#0b1124] border border-white/10 overflow-hidden divide-y divide-white/10">
+                  {pagedInquiries.length === 0 ? (
+                    <p className="p-6 text-xs text-slate-400 text-center">No matching inquiries.</p>
+                  ) : (
+                    pagedInquiries.map((inq) => (
+                      <button
+                        key={inq.id}
+                        type="button"
+                        onClick={() => setSelectedInquiryId(inq.id)}
+                        className={`w-full text-left p-4 hover:bg-white/[0.03] transition-colors space-y-1 ${
+                          selectedInquiry?.id === inq.id ? 'bg-cyan-500/10 border-l-2 border-[#00ffdc]' : ''
+                        }`}
+                      >
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="text-xs font-bold text-white truncate">{inq.name}</span>
+                          <span
+                            className={`font-cascadia text-[10px] px-1.5 py-0.5 rounded ${
+                              inq.status === 'unread'
+                                ? 'bg-cyan-500/20 text-[#00ffdc]'
+                                : 'bg-slate-800 text-slate-400'
+                            }`}
+                          >
+                            {inq.status}
+                          </span>
+                        </div>
+                        <p className="text-xs font-medium text-cyan-200 truncate">
+                          {inq.subject || `${inq.opportunityType} · ${inq.focusArea}`}
+                        </p>
+                        <p className="font-cascadia text-[10px] text-slate-400 truncate">
+                          {inq.organization} · {inq.workMode} · {inq.timeline}
+                        </p>
+                      </button>
+                    ))
+                  )}
+                </div>
+
+                <div className="lg:col-span-7 rounded-2xl bg-[#0b1124] border border-white/10 p-5 sm:p-6">
+                  {!selectedInquiry ? (
+                    <p className="text-xs text-slate-400 text-center py-8">
+                      Select an inquiry to view full details.
+                    </p>
+                  ) : (
+                    <div className="space-y-4">
+                      <div className="flex flex-wrap items-start justify-between gap-3 border-b border-white/10 pb-4">
+                        <div className="min-w-0">
+                          <div className="flex flex-wrap gap-1.5 font-cascadia text-[11px] mb-1.5">
+                            <span className="px-2 py-0.5 rounded bg-cyan-500/15 border border-cyan-400/35 text-[#00ffdc]">
+                              {selectedInquiry.opportunityType}
+                            </span>
+                            <span className="px-2 py-0.5 rounded bg-slate-800 text-slate-200">
+                              {selectedInquiry.focusArea}
+                            </span>
+                            <span className="px-2 py-0.5 rounded bg-slate-800 text-slate-200">
+                              {selectedInquiry.workMode}
+                            </span>
+                            <span className="px-2 py-0.5 rounded bg-slate-800 text-slate-200">
+                              {selectedInquiry.timeline}
+                            </span>
+                          </div>
+                          <h3 className="text-lg font-bold text-white break-words">
+                            {selectedInquiry.subject || 'Direct Inquiry'}
+                          </h3>
+                          <p className="text-xs text-slate-300 mt-0.5">
+                            {selectedInquiry.name} ({selectedInquiry.email}) · {selectedInquiry.organization}
+                            {selectedInquiry.role ? ` · ${selectedInquiry.role}` : ''}
+                          </p>
+                          <p className="font-cascadia text-[11px] text-slate-400 mt-1">
+                            Received {formatWib(selectedInquiry.createdAt)}
+                          </p>
+                        </div>
+
+                        <div className="flex flex-wrap gap-1.5">
+                          <button
+                            type="button"
+                            onClick={async () => {
+                              const nextStatus = selectedInquiry.status === 'unread' ? 'read' : 'unread';
+                              await updateInquiry(selectedInquiry.id, { status: nextStatus });
+                              notify({ type: 'success', text: `Marked as ${nextStatus}.` });
+                            }}
+                            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#141f3d] border border-cyan-400/35 text-xs text-white"
+                          >
+                            {selectedInquiry.status === 'unread' ? <FaEnvelopeOpen /> : <FaEnvelope />}
+                            <span>{selectedInquiry.status === 'unread' ? 'Mark Read' : 'Mark Unread'}</span>
+                          </button>
+
+                          <button
+                            type="button"
+                            onClick={async () => {
+                              await updateInquiry(selectedInquiry.id, {
+                                archived: !selectedInquiry.archived
+                              });
+                              notify({
+                                type: 'success',
+                                text: selectedInquiry.archived ? 'Restored from archive.' : 'Archived inquiry.'
+                              });
+                            }}
+                            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#070d1f] border border-white/15 text-xs text-slate-200"
+                          >
+                            <FaArchive />
+                            <span>{selectedInquiry.archived ? 'Unarchive' : 'Archive'}</span>
+                          </button>
+
+                          <button
+                            type="button"
+                            onClick={() =>
+                              setConfirmState({
+                                title: 'Delete Inquiry',
+                                message: `Delete inquiry from "${selectedInquiry.name}"?`,
+                                onConfirm: async () => {
+                                  const snapshot = { ...selectedInquiry };
+                                  await deleteInquiry(snapshot);
+                                  notify({
+                                    type: 'info',
+                                    text: `Deleted inquiry from ${snapshot.name}.`,
+                                    undo: () => restoreInquiry(snapshot)
+                                  });
+                                }
+                              })
+                            }
+                            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-red-500/15 border border-red-400/35 text-xs text-red-200"
+                          >
+                            <FaTrash />
+                            <span>Delete</span>
+                          </button>
+                        </div>
+                      </div>
+
+                      <div className="rounded-xl bg-[#070d1f] border border-white/10 p-4 text-sm text-slate-200 whitespace-pre-wrap break-words leading-relaxed">
+                        {selectedInquiry.message}
+                      </div>
+
+                      <a
+                        href={`mailto:${selectedInquiry.email}?subject=Re: ${encodeURIComponent(selectedInquiry.subject || 'Portfolio Inquiry')}`}
+                        className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-[#00ffdc] text-[#060010] font-bold text-xs hover:bg-cyan-300"
+                      >
+                        <FaEnvelope />
+                        <span>Reply via Email</span>
+                      </a>
+                    </div>
+                  )}
+                </div>
+              </div>
+            </div>
+          )}
+
+          {/* 3. COMMENTS MODERATION */}
+          {activeTab === 'comments' && (
+            <div className="space-y-5">
+              <div className="flex flex-wrap items-center justify-between gap-4 bg-[#0b1124] border border-white/10 rounded-2xl p-4">
+                <div>
+                  <h2 className="text-lg font-bold text-white">Public Comments Moderation</h2>
+                  <p className="font-cascadia text-xs text-slate-300">
+                    Live Firestore comments ({overviewStats.approvedComments} public · {overviewStats.pendingOrHiddenComments} hidden/pending).
+                  </p>
+                </div>
+
+                {selectedCommentIds.size > 0 && (
+                  <div className="flex flex-wrap items-center gap-2">
+                    <span className="font-cascadia text-xs text-[#00ffdc]">
+                      {selectedCommentIds.size} selected:
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => handleBulkCommentAction('approve')}
+                      className="px-3 py-1.5 rounded-lg bg-emerald-500/20 border border-emerald-400/40 text-xs text-emerald-200"
+                    >
+                      Bulk Approve
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => handleBulkCommentAction('hide')}
+                      className="px-3 py-1.5 rounded-lg bg-amber-500/20 border border-amber-400/40 text-xs text-amber-200"
+                    >
+                      Bulk Hide
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => handleBulkCommentAction('delete')}
+                      className="px-3 py-1.5 rounded-lg bg-red-500/20 border border-red-400/40 text-xs text-red-200"
+                    >
+                      Bulk Delete
+                    </button>
+                  </div>
+                )}
+              </div>
+
+              <div className="grid grid-cols-1 md:grid-cols-12 gap-3">
+                <div className="md:col-span-8 relative">
+                  <FaSearch className="absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400 text-xs" />
+                  <input
+                    type="search"
+                    value={commentSearch}
+                    onChange={(e) => {
+                      setCommentSearch(e.target.value);
+                      setCommentPage(1);
+                    }}
+                    placeholder="Search commenter name or message..."
+                    aria-label="Search comments"
+                    className="w-full pl-9 pr-3 py-2.5 rounded-xl bg-[#0b1124] border border-white/15 text-xs sm:text-sm text-white"
+                  />
+                </div>
+                <select
+                  value={commentFilter}
+                  onChange={(e) => {
+                    setCommentFilter(e.target.value);
+                    setCommentPage(1);
+                  }}
+                  aria-label="Filter comments"
+                  className="md:col-span-4 px-3 py-2.5 rounded-xl bg-[#0b1124] border border-white/15 text-xs sm:text-sm text-white"
+                >
+                  <option value="all">All Comments ({comments.length})</option>
+                  <option value="approved">Approved / Public</option>
+                  <option value="pending">Pending Review</option>
+                  <option value="hidden">Hidden / Spam</option>
+                </select>
+              </div>
+
+              <div className="space-y-3">
+                {pagedComments.map((c) => {
+                  const checked = selectedCommentIds.has(c.id);
+                  return (
+                    <div
+                      key={c.id}
+                      className="rounded-2xl bg-[#0b1124] border border-white/10 p-4 flex flex-col sm:flex-row sm:items-start justify-between gap-4"
+                    >
+                      <div className="flex items-start gap-3 min-w-0 flex-1">
+                        <input
+                          type="checkbox"
+                          checked={checked}
+                          onChange={() =>
+                            setSelectedCommentIds((prev) => {
+                              const next = new Set(prev);
+                              if (next.has(c.id)) next.delete(c.id);
+                              else next.add(c.id);
+                              return next;
+                            })
+                          }
+                          aria-label={`Select comment by ${c.name}`}
+                          className="mt-2.5"
+                        />
+                        <div className="w-9 h-9 rounded-full bg-[#101c3a] border border-cyan-400/35 flex items-center justify-center font-cascadia text-xs font-bold text-[#00ffdc] flex-shrink-0">
+                          {getInitials(c.name)}
+                        </div>
+                        <div className="min-w-0 flex-1 space-y-1">
+                          <div className="flex flex-wrap items-center gap-2">
+                            <span className="text-sm font-bold text-white">{c.name}</span>
+                            <span
+                              className={`font-cascadia text-[10px] px-2 py-0.5 rounded border ${
+                                c.hidden
+                                  ? 'bg-amber-500/15 border-amber-400/40 text-amber-200'
+                                  : 'bg-emerald-500/15 border-emerald-400/40 text-emerald-300'
+                              }`}
+                            >
+                              {c.hidden ? 'Hidden' : 'Approved'}
+                            </span>
+                            <span className="font-cascadia text-[11px] text-slate-400">
+                              {formatWib(c.timestamp)} · {c.likes} likes
+                            </span>
+                          </div>
+                          <p className="text-xs sm:text-sm text-slate-200 break-words [overflow-wrap:anywhere]">
+                            {c.message}
+                          </p>
+                          {c.moderationNote && (
+                            <p className="font-cascadia text-[11px] text-amber-300">
+                              Note: {c.moderationNote}
+                            </p>
+                          )}
+                        </div>
+                      </div>
+
+                      <div className="flex items-center gap-1.5 flex-shrink-0">
+                        <button
+                          type="button"
+                          onClick={async () => {
+                            const nextHidden = !c.hidden;
+                            await moderateComment(c.id, {
+                              hidden: nextHidden,
+                              status: nextHidden ? 'hidden' : 'approved'
+                            });
+                            notify({
+                              type: 'success',
+                              text: nextHidden ? `Hid comment by ${c.name}.` : `Approved comment by ${c.name}.`
+                            });
+                          }}
+                          className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-[#141f3d] border border-cyan-400/35 text-xs text-white"
+                        >
+                          {c.hidden ? <FaEye /> : <FaEyeSlash />}
+                          <span>{c.hidden ? 'Approve' : 'Hide'}</span>
+                        </button>
+
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setConfirmState({
+                              title: 'Delete Comment',
+                              message: `Delete comment from "${c.name}"? You can restore it via Undo.`,
+                              onConfirm: async () => {
+                                await moderateComment(c.id, {
+                                  hidden: true,
+                                  status: 'hidden',
+                                  deleted: true,
+                                  moderationNote: 'Removed by admin'
+                                });
+                                notify({
+                                  type: 'info',
+                                  text: `Deleted comment by ${c.name}.`,
+                                  undo: () =>
+                                    moderateComment(c.id, {
+                                      hidden: c.hidden,
+                                      status: c.status,
+                                      deleted: false,
+                                      moderationNote: c.moderationNote || ''
+                                    })
+                                });
+                              }
+                            })
+                          }
+                          className="p-2 rounded-lg bg-red-500/15 border border-red-400/35 text-red-200 hover:bg-red-500/25"
+                          aria-label={`Delete comment by ${c.name}`}
+                        >
+                          <FaTrash className="w-3 h-3" />
+                        </button>
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+          )}
+
+          {/* 4. PROJECTS GITHUB */}
+          {activeTab === 'projects' && (
+            <AdminProjectsPanel
+              githubRepos={githubRepos}
+              curation={curation}
+              syncMeta={syncMeta}
+              onSyncNow={() => runGitHubSync(true)}
+              onNotify={notify}
+              onRequestConfirm={setConfirmState}
+            />
+          )}
+
+          {/* 5. CERTIFICATES UPLOAD & CMS */}
+          {activeTab === 'certificates' && (
+            <AdminCertificatesPanel
+              certificates={certificates}
+              onNotify={notify}
+              onRequestConfirm={setConfirmState}
+            />
+          )}
+
+          {/* 6. MEDIA LIBRARY */}
+          {activeTab === 'media' && (
+            <AdminMediaPanel
+              projects={mergedProjects}
+              certificates={certificates}
+              curation={curation}
+              settings={settings}
+              onNotify={notify}
+              onRequestConfirm={setConfirmState}
+            />
+          )}
+
+          {/* 7. ACTIVITY AUDIT LOG */}
+          {activeTab === 'activity' && (
+            <div className="space-y-4">
+              <div className="flex flex-wrap items-center justify-between gap-3 bg-[#0b1124] border border-white/10 rounded-2xl p-4">
+                <div>
+                  <h2 className="text-lg font-bold text-white">Admin Activity Audit Log</h2>
+                  <p className="font-cascadia text-xs text-slate-300">
+                    Records authentication, uploads, curation edits, moderation, and settings updates.
+                  </p>
+                </div>
+                <select
+                  value={activityFilter}
+                  onChange={(e) => {
+                    setActivityFilter(e.target.value);
+                    setActivityPage(1);
+                  }}
+                  aria-label="Filter activity log"
+                  className="px-3 py-2 rounded-xl bg-[#070d1f] border border-white/15 text-xs text-white"
+                >
+                  <option value="all">All Events</option>
+                  <option value="auth">Authentication</option>
+                  <option value="certificate">Certificates</option>
+                  <option value="project">Projects</option>
+                  <option value="project_cover">Project Covers</option>
+                  <option value="comment">Comments</option>
+                  <option value="inquiry">Inbox</option>
+                  <option value="cv">CV Uploads</option>
+                  <option value="settings">Settings</option>
+                </select>
+              </div>
+
+              <div className="rounded-2xl bg-[#0b1124] border border-white/10 divide-y divide-white/10">
+                {pagedActivity.length === 0 ? (
+                  <p className="p-6 text-xs text-slate-400 text-center">No events match this filter.</p>
+                ) : (
+                  pagedActivity.map((ev) => (
+                    <div key={ev.id} className="p-4 flex flex-wrap items-center justify-between gap-3 text-xs">
+                      <div className="space-y-0.5 min-w-0">
+                        <div className="flex flex-wrap items-center gap-2">
+                          <span className="px-2 py-0.5 rounded bg-cyan-500/15 border border-cyan-400/30 font-cascadia text-[10px] uppercase text-[#00ffdc]">
+                            {ev.type}
+                          </span>
+                          <span className="font-bold text-white">{ev.action}</span>
+                          {ev.target && <span className="text-cyan-200">· {ev.target}</span>}
+                        </div>
+                        {ev.detail && <p className="text-slate-400">{ev.detail}</p>}
+                      </div>
+                      <span className="font-cascadia text-[11px] text-slate-400 flex items-center gap-1.5">
+                        <FaClock className="w-3 h-3" />
+                        {formatWib(ev.timestamp)}
+                      </span>
+                    </div>
+                  ))
+                )}
+              </div>
+            </div>
+          )}
+
+          {/* 8. SETTINGS & CV UPLOAD */}
+          {activeTab === 'settings' && (
+            <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+              <form
+                onSubmit={async (e) => {
+                  e.preventDefault();
+                  await saveSiteSettings(settingsDraft);
+                  notify({ type: 'success', text: 'Site settings saved and broadcast realtime.' });
+                }}
+                className="lg:col-span-7 rounded-2xl bg-[#0b1124] border border-white/10 p-6 space-y-4 text-xs"
+              >
+                <h2 className="text-lg font-bold text-white">Public Profile &amp; Links</h2>
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                  <div>
+                    <label className="block font-cascadia text-slate-300 mb-1">Full Name</label>
+                    <input
+                      type="text"
+                      value={settingsDraft.fullName}
+                      onChange={(e) => setSettingsDraft((p) => ({ ...p, fullName: e.target.value }))}
+                      className="w-full px-3 py-2.5 rounded-xl bg-[#070d1f] border border-white/15 text-white"
+                    />
+                  </div>
+                  <div>
+                    <label className="block font-cascadia text-slate-300 mb-1">Header Tagline</label>
+                    <input
+                      type="text"
+                      value={settingsDraft.tagline}
+                      onChange={(e) => setSettingsDraft((p) => ({ ...p, tagline: e.target.value }))}
+                      className="w-full px-3 py-2.5 rounded-xl bg-[#070d1f] border border-white/15 text-white"
+                    />
+                  </div>
+                  <div>
+                    <label className="block font-cascadia text-slate-300 mb-1">Primary Email</label>
+                    <input
+                      type="email"
+                      value={settingsDraft.email}
+                      onChange={(e) => setSettingsDraft((p) => ({ ...p, email: e.target.value }))}
+                      className="w-full px-3 py-2.5 rounded-xl bg-[#070d1f] border border-white/15 text-white"
+                    />
+                  </div>
+                  <div>
+                    <label className="block font-cascadia text-slate-300 mb-1">Location</label>
+                    <input
+                      type="text"
+                      value={settingsDraft.location}
+                      onChange={(e) => setSettingsDraft((p) => ({ ...p, location: e.target.value }))}
+                      className="w-full px-3 py-2.5 rounded-xl bg-[#070d1f] border border-white/15 text-white"
+                    />
+                  </div>
+                  <div>
+                    <label className="block font-cascadia text-slate-300 mb-1">LinkedIn URL</label>
+                    <input
+                      type="url"
+                      value={settingsDraft.linkedin}
+                      onChange={(e) => setSettingsDraft((p) => ({ ...p, linkedin: e.target.value }))}
+                      className="w-full px-3 py-2.5 rounded-xl bg-[#070d1f] border border-white/15 text-white"
+                    />
+                  </div>
+                  <div>
+                    <label className="block font-cascadia text-slate-300 mb-1">GitHub URL</label>
+                    <input
+                      type="url"
+                      value={settingsDraft.github}
+                      onChange={(e) => setSettingsDraft((p) => ({ ...p, github: e.target.value }))}
+                      className="w-full px-3 py-2.5 rounded-xl bg-[#070d1f] border border-white/15 text-white"
+                    />
+                  </div>
+                  <div>
+                    <label className="block font-cascadia text-slate-300 mb-1">Instagram URL</label>
+                    <input
+                      type="url"
+                      value={settingsDraft.instagram}
+                      onChange={(e) => setSettingsDraft((p) => ({ ...p, instagram: e.target.value }))}
+                      className="w-full px-3 py-2.5 rounded-xl bg-[#070d1f] border border-white/15 text-white"
+                    />
+                  </div>
+                  <div>
+                    <label className="block font-cascadia text-slate-300 mb-1">Instagram Handle</label>
+                    <input
+                      type="text"
+                      value={settingsDraft.instagramHandle}
+                      onChange={(e) =>
+                        setSettingsDraft((p) => ({ ...p, instagramHandle: e.target.value }))
+                      }
+                      className="w-full px-3 py-2.5 rounded-xl bg-[#070d1f] border border-white/15 text-white"
+                    />
+                  </div>
+                </div>
+
+                <div>
+                  <label className="block font-cascadia text-slate-300 mb-1">
+                    Availability Statement
+                  </label>
+                  <input
+                    type="text"
+                    value={settingsDraft.availability}
+                    onChange={(e) => setSettingsDraft((p) => ({ ...p, availability: e.target.value }))}
+                    className="w-full px-3 py-2.5 rounded-xl bg-[#070d1f] border border-white/15 text-white"
+                  />
+                </div>
+
+                <label className="inline-flex items-center gap-2 text-slate-200 cursor-pointer pt-1">
+                  <input
+                    type="checkbox"
+                    checked={Boolean(settingsDraft.default3dEnabled)}
+                    onChange={(e) =>
+                      setSettingsDraft((p) => ({ ...p, default3dEnabled: e.target.checked }))
+                    }
+                  />
+                  <span>Enable 3D Spline Robot &amp; Lanyard by default for visitors</span>
+                </label>
+
+                <div className="pt-2">
+                  <button
+                    type="submit"
+                    className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-[#00ffdc] text-[#060010] font-bold text-xs hover:bg-cyan-300"
+                  >
+                    <FaCheck />
+                    <span>Save Site Settings</span>
+                  </button>
+                </div>
+              </form>
+
+              <div className="lg:col-span-5 rounded-2xl bg-[#0b1124] border border-white/10 p-6 space-y-4">
+                <h2 className="text-lg font-bold text-white">CV Document (PDF)</h2>
+                <p className="text-xs text-slate-300 leading-relaxed">
+                  Uploading a new PDF here immediately updates the public <strong>Download CV</strong> buttons across Hero, About, and Footer without redeploying.
+                </p>
+
+                <div className="p-4 rounded-xl bg-[#070d1f] border border-white/10 space-y-1 text-xs">
+                  <p className="font-semibold text-white break-all">{settings.cvFileName}</p>
+                  <p className="font-cascadia text-[11px] text-slate-400">
+                    Updated: {formatWib(settings.cvUpdatedAt)}
+                  </p>
+                  <a
+                    href={settings.resolvedCvUrl || settings.cvUrl}
+                    download={settings.cvFileName}
+                    className="inline-flex items-center gap-1.5 text-[#00ffdc] hover:underline pt-1"
+                  >
+                    <FaDownload className="w-3 h-3" />
+                    <span>Download Current CV</span>
+                  </a>
+                </div>
+
+                <label className="flex flex-col items-center justify-center gap-2 p-5 rounded-xl bg-[#141f3d] border border-dashed border-cyan-400/45 text-xs text-cyan-100 hover:border-[#00ffdc] cursor-pointer">
+                  <FaCloudUploadAlt className="text-2xl text-[#00ffdc]" />
+                  <span>{cvUploading ? `Uploading CV (${cvUploadPct}%)...` : 'Select New CV PDF (max 5 MB · Free Cloud)'}</span>
+                  <input
+                    type="file"
+                    accept="application/pdf"
+                    className="hidden"
+                    disabled={cvUploading}
+                    onChange={async (e) => {
+                      const file = e.target.files?.[0];
+                      if (!file) return;
+                      setCvUploading(true);
+                      setCvUploadPct(10);
+                      try {
+                        await uploadNewCv(file, setCvUploadPct);
+                        notify({ type: 'success', text: `Public CV updated to ${file.name}.` });
+                      } catch (err) {
+                        notify({ type: 'error', text: err?.message || 'CV upload failed.' });
+                      } finally {
+                        setCvUploading(false);
+                        e.target.value = '';
+                      }
+                    }}
+                  />
+                </label>
+              </div>
+            </div>
+          )}
+        </main>
+      </div>
+
+      {/* Command Palette (Ctrl+K) */}
+      {paletteOpen && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-label="Global Admin Search"
+          className="fixed inset-0 z-[110] bg-black/75 backdrop-blur-sm flex items-start justify-center pt-20 p-4"
+          onClick={() => setPaletteOpen(false)}
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className="w-full max-w-xl rounded-2xl bg-[#0b1124] border border-cyan-400/40 shadow-2xl overflow-hidden"
+          >
+            <div className="flex items-center gap-3 px-4 py-3 border-b border-white/10">
+              <FaSearch className="text-[#00ffdc]" />
+              <input
+                type="text"
+                autoFocus
+                value={paletteQuery}
+                onChange={(e) => setPaletteQuery(e.target.value)}
+                placeholder="Type a section, project, certificate, or sender..."
+                className="flex-1 bg-transparent text-sm text-white placeholder-slate-400 focus:outline-none"
+              />
+              <button
+                type="button"
+                onClick={() => setPaletteOpen(false)}
+                className="font-cascadia text-[11px] px-2 py-0.5 rounded bg-slate-800 text-slate-300"
+              >
+                Esc
+              </button>
+            </div>
+            <div className="max-h-72 overflow-y-auto divide-y divide-white/10">
+              {paletteHits.map((hit) => (
+                <button
+                  key={hit.id}
+                  type="button"
+                  onClick={() => {
+                    hit.action();
+                    setPaletteOpen(false);
+                    setPaletteQuery('');
+                  }}
+                  className="w-full text-left px-4 py-3 hover:bg-white/[0.04] flex items-center justify-between gap-3"
+                >
+                  <div className="min-w-0">
+                    <p className="text-xs font-semibold text-white truncate">{hit.title}</p>
+                    <p className="text-[11px] text-slate-400 truncate">{hit.subtitle}</p>
+                  </div>
+                  <span className="font-cascadia text-[10px] px-2 py-0.5 rounded bg-cyan-500/15 text-[#00ffdc]">
+                    {hit.kind}
+                  </span>
+                </button>
+              ))}
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Confirm Delete Modal */}
+      {confirmState && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="confirm-modal-title"
+          className="fixed inset-0 z-[120] bg-black/80 backdrop-blur-sm flex items-center justify-center p-4"
+          onClick={() => setConfirmState(null)}
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className="w-full max-w-md rounded-2xl bg-[#0b1124] border border-red-400/40 shadow-2xl p-6 space-y-4"
+          >
+            <h3 id="confirm-modal-title" className="text-base font-bold text-white">
+              {confirmState.title}
+            </h3>
+            <p className="text-xs sm:text-sm text-slate-200 leading-relaxed">
+              {confirmState.message}
+            </p>
+            <div className="flex justify-end gap-2.5 pt-2">
+              <button
+                type="button"
+                onClick={() => setConfirmState(null)}
+                className="px-4 py-2 rounded-xl bg-[#070d1f] border border-white/15 text-xs font-semibold text-slate-200"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                onClick={async () => {
+                  const action = confirmState.onConfirm;
+                  setConfirmState(null);
+                  await action?.();
+                }}
+                className="px-4 py-2 rounded-xl bg-red-500 text-white font-bold text-xs hover:bg-red-400"
+              >
+                Confirm Delete
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Status & Undo Toast */}
+      {toast && (
+        <div
+          role="status"
+          className="fixed bottom-5 right-5 z-[130] max-w-md rounded-2xl bg-[#0b1124] border border-[#00ffdc]/55 shadow-2xl px-4 py-3 flex items-center gap-3 text-xs"
+        >
+          <FaCheckCircle
+            className={`flex-shrink-0 ${
+              toast.type === 'error' ? 'text-red-400' : 'text-[#00ffdc]'
+            }`}
+          />
+          <span className="text-white flex-1">{toast.text}</span>
+          {toast.undo && (
+            <button
+              type="button"
+              onClick={handleUndoClick}
+              className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-[#00ffdc] text-[#060010] font-bold hover:bg-cyan-300"
+            >
+              <FaUndo className="w-3 h-3" />
+              <span>Undo</span>
+            </button>
+          )}
+          <button
+            type="button"
+            onClick={() => setToast(null)}
+            aria-label="Dismiss notification"
+            className="text-slate-400 hover:text-white"
+          >
+            <FaTimes />
+          </button>
+        </div>
+      )}
+    </div>
+  );
+};
+
+export default AdminDashboard;

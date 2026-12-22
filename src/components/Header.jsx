@@ -5,9 +5,6 @@ import bangzenLogo from '../assets/images/BGZENBGIJObulat.png';
 import { useNavbar } from '../contexts/NavbarContext';
 import { useAdmin } from '../contexts/AdminContext';
 import AdminLogin from './AdminLogin';
-import AdminMessages from './AdminMessages';
-import AdminComments from './AdminComments';
-import AdminSubmissions from './AdminSubmissions';
 
 const CLIP_PATH =
   'polygon(0 0, 100% 0, 100% 80%, 68% 80%, 64% 100%, 36% 100%, 32% 80%, 0 80%)';
@@ -16,11 +13,14 @@ const Header = () => {
   const [isMenuOpen, setIsMenuOpen] = useState(false);
   const [isScrolled, setIsScrolled] = useState(false);
   const [showAdminLogin, setShowAdminLogin] = useState(false);
-  const [showAdminDashboard, setShowAdminDashboard] = useState(false);
-  const [adminView, setAdminView] = useState('messages'); // 'messages', 'comments', or 'submissions'
-  
+
   const { isNavbarVisible, hideNavbar, showNavbar } = useNavbar();
-  const { isAuthenticated, logout } = useAdmin();
+  const { isAuthenticated } = useAdmin();
+
+  const openAdminRoute = () => {
+    window.history.pushState({}, '', '/admin');
+    window.dispatchEvent(new PopStateEvent('popstate'));
+  };
 
   useEffect(() => {
     const handleScroll = () => {
@@ -32,8 +32,7 @@ const Header = () => {
 
   const handleAdminAccess = () => {
     if (isAuthenticated) {
-      setShowAdminDashboard(true);
-      hideNavbar();
+      openAdminRoute();
     } else {
       setShowAdminLogin(true);
       hideNavbar();
@@ -42,19 +41,8 @@ const Header = () => {
 
   const handleLoginSuccess = () => {
     setShowAdminLogin(false);
-    setShowAdminDashboard(true);
-    hideNavbar();
-  };
-
-  const handleAdminLogout = () => {
-    logout();
-    setShowAdminDashboard(false);
     showNavbar();
-  };
-
-  const handleCloseAdminDashboard = () => {
-    setShowAdminDashboard(false);
-    showNavbar();
+    openAdminRoute();
   };
 
   const handleCloseAdminLogin = () => {
@@ -125,21 +113,20 @@ const Header = () => {
               }}
             >
               {/* =========== REFACTORED NAVIGATION =========== */}
-              <nav className="container mx-auto flex items-center justify-between flex-wrap pb-4 px-4">
+              <nav className="container mx-auto flex items-center justify-between flex-wrap pb-6 px-4">
                 
                 {/* --- MOBILE HEADER --- */}
                 <div className="w-full flex items-center justify-between md:hidden px-2 py-2">
                   {/* Mobile: Brand Logo & Text (Left) */}
-                  <a href="#home" className="flex items-center gap-2 flex-1 min-w-0 max-w-[60%]">
-                    <img src={bangzenLogo} alt="Bangzen Logo" className="h-8 w-8 flex-shrink-0" />
+                  <a href="#home" className="flex items-center gap-2 flex-1 min-w-0 max-w-[65%]">
+                    <img src={bangzenLogo} alt="Muhammad Nadhil Arsy Al-Wafi Logo" className="h-8 w-8 flex-shrink-0" />
                     <div className="min-w-0 flex-1">
-                      <h1 className="font-moderniz text-xs sm:text-sm text-[#00ffdc] truncate leading-tight">
-                        Nadhil
-                      </h1>
-                      <p className="font-moderniz text-[10px] sm:text-xs text-[#000754] truncate leading-tight" 
-                         style={{ textShadow: '0.5px 0.5px 0 #00ffdc, -0.5px -0.5px 0 #00ffdc, 0.5px -0.5px 0 #00ffdc, -0.5px 0.5px 0 #00ffdc' }}>
-                        Developer
-                      </p>
+                      <span className="block font-moderniz text-xs sm:text-sm text-[#00ffdc] truncate leading-tight">
+                        Nadhil Arsy
+                      </span>
+                      <span className="block font-cascadia text-[10px] sm:text-xs text-cyan-100 truncate leading-tight mt-0.5">
+                        SWE · Data/AI · QA
+                      </span>
                     </div>
                   </a>
                   
@@ -185,13 +172,15 @@ const Header = () => {
                   </ul>
                   
                   {/* Desktop: Center Logo & Text */}
-                  <a href="#home" className="flex items-center gap-3">
-                    <img src={bangzenLogo} alt="Bangzen Logo" className="h-12 w-12" />
-                    <div className="block">
-                      <h1 className="font-moderniz text-base text-[#00ffdc]">Muhammad Nadhil Arsy Al-Wafi</h1>
-                      <p className="font-moderniz text-[10px] text-[#000754]" style={{ textShadow: '0.5px 0.5px 0 #00ffdc, -0.5px -0.5px 0 #00ffdc, 0.5px -0.5px 0 #00ffdc, -0.5px 0.5px 0 #00ffdc' }}>
-                        Let's see the awesome Experience
-                      </p>
+                  <a href="#home" className="flex items-center gap-3 px-2 py-0.5">
+                    <img src={bangzenLogo} alt="Muhammad Nadhil Arsy Al-Wafi Logo" className="h-11 w-11 flex-shrink-0" />
+                    <div className="block leading-tight">
+                      <span className="block font-moderniz text-sm lg:text-base text-[#00ffdc] leading-snug">
+                        Muhammad Nadhil Arsy Al-Wafi
+                      </span>
+                      <span className="block font-cascadia text-[11px] text-cyan-100 leading-snug mt-0.5">
+                        Software Engineering · Data/AI · QA
+                      </span>
                     </div>
                   </a>
 
@@ -288,54 +277,6 @@ const Header = () => {
         onClose={handleCloseAdminLogin}
         onSuccess={handleLoginSuccess}
       />
-
-      {/* Admin Dashboard - Toggle between Messages and Comments */}
-      {adminView === 'messages' && (
-        <AdminMessages
-          isOpen={showAdminDashboard}
-          onClose={handleCloseAdminDashboard}
-        />
-      )}
-      
-      {adminView === 'comments' && (
-        <AdminComments
-          isOpen={showAdminDashboard}
-          onClose={handleCloseAdminDashboard}
-        />
-      )}
-      
-      {adminView === 'submissions' && (
-        <AdminSubmissions
-          isOpen={showAdminDashboard}
-          onClose={handleCloseAdminDashboard}
-        />
-      )}
-
-      {/* Dashboard Switcher - Enhanced Tab System */}
-      {showAdminDashboard && (
-        <div className="fixed bottom-4 sm:bottom-6 left-1/2 transform -translate-x-1/2 z-[10000]">
-          <div className="bg-dark-900/98 backdrop-blur-xl border-2 border-primary-400/40 rounded-2xl p-2 flex gap-1 shadow-2xl shadow-primary-400/20">
-            {[
-              { key: 'messages', icon: '📧', label: 'Messages' },
-              { key: 'comments', icon: '💬', label: 'Comments' },
-              { key: 'submissions', icon: '📋', label: 'Forms' }
-            ].map((view) => (
-              <button
-                key={view.key}
-                onClick={() => setAdminView(view.key)}
-                className={`px-3 sm:px-4 py-2 sm:py-3 rounded-xl transition-all duration-300 flex items-center gap-2 font-semibold text-sm sm:text-base ${
-                  adminView === view.key
-                    ? 'bg-gradient-cosmic text-white shadow-glow-primary-md'
-                    : 'text-gray-400 hover:text-white hover:bg-dark-700/50'
-                }`}
-              >
-                <span className="text-base sm:text-lg">{view.icon}</span>
-                <span className="hidden sm:inline">{view.label}</span>
-              </button>
-            ))}
-          </div>
-        </div>
-      )}
 
       {/* Animasi gradient keyframes */}
       <style>

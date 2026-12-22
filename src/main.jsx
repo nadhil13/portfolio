@@ -72,7 +72,9 @@ class ErrorBoundary extends React.Component {
  * dan beralih antara Preloader dan aplikasi utama.
  */
 const Main = () => {
-  const [isLoading, setIsLoading] = useState(true);
+  const [isLoading, setIsLoading] = useState(
+    () => typeof window !== 'undefined' && !window.location.pathname.startsWith('/admin')
+  );
   const [hasError, setHasError] = useState(false);
   const [errorMessage, setErrorMessage] = useState('');
 

@@ -18,13 +18,13 @@ export function AnimatedGradientTextDemo() {
           WebkitClipPath: "padding-box",
         }}
       />
-      <span className="text-xs sm:text-sm">✨</span>
+      <span className="w-2 h-2 rounded-full bg-emerald-400 mr-2 flex-shrink-0" aria-hidden="true" />
       <AnimatedGradientText
         className="text-xs sm:text-sm font-medium"
-        colorFrom="#4053ffff"
-        colorTo="#40ecffff"
+        colorFrom="#7ce8ff"
+        colorTo="#00ffdc"
       >
-        Innovation For the Future
+        Open to 2027 SWE, Data/AI &amp; QA Internships
       </AnimatedGradientText>
       <ChevronRight
         className="ml-1 size-3 sm:size-4 stroke-neutral-500 transition-transform duration-300 ease-in-out group-hover:translate-x-0.5"

@@ -1,658 +1,551 @@
 import React, { useState, useEffect } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
-import { 
-  FaGithub, 
-  FaInstagram, 
-  FaTiktok, 
-  FaPaperPlane, 
-  FaUser, 
-  FaEnvelope, 
-  FaComment, 
-  FaCamera,
+import {
+  FaCheck,
+  FaComment,
+  FaCopy,
+  FaEnvelope,
+  FaExclamationTriangle,
+  FaGithub,
   FaHeart,
-  FaReply,
-  FaTrash
+  FaInstagram,
+  FaLinkedin,
+  FaMapMarkerAlt,
+  FaPaperPlane,
+  FaRegHeart
 } from 'react-icons/fa';
-import { SiTiktok } from 'react-icons/si';
-import AdminMessages from './AdminMessages';
-import AdminLogin from './AdminLogin';
-import { useAdmin } from '../contexts/AdminContext';
-import FormField from './FormField';
-import InteractiveButton from './InteractiveButton';
-import { getComments, addComment, updateCommentLikes } from '../services/commentsService';
+import {
+  subscribeComments,
+  addComment,
+  toggleCommentLike,
+  getLikedCommentIds
+} from '../services/commentsService';
+import { subscribeSiteSettings, DEFAULT_SITE_SETTINGS } from '../services/settingsService';
+import { copyTextToClipboard } from '../utils/clipboard';
+import { refreshScrollMotion } from '../lib/scrollMotion';
 
-// JSON file untuk menyimpan comments
-const COMMENTS_FILE = '/comments.json';
+const COMMENTS_PAGE_SIZE = 4;
+
+function getInitials(name = '') {
+  const parts = String(name)
+    .trim()
+    .split(/\s+/)
+    .filter(Boolean);
+  if (parts.length === 0) return 'V';
+  if (parts.length === 1) return parts[0].slice(0, 2).toUpperCase();
+  return `${parts[0][0]}${parts[1][0]}`.toUpperCase();
+}
+
+function formatWibDate(isoString) {
+  if (!isoString) return '';
+  const date = new Date(isoString);
+  if (Number.isNaN(date.getTime())) return '';
+  try {
+    const formatted = date.toLocaleString('en-GB', {
+      timeZone: 'Asia/Jakarta',
+      day: '2-digit',
+      month: 'short',
+      year: 'numeric',
+      hour: '2-digit',
+      minute: '2-digit',
+      hour12: false
+    });
+    return `${formatted.replace(',', '')} WIB`;
+  } catch {
+    return date.toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' });
+  }
+}
+
+const CommentSkeleton = () => (
+  <div className="space-y-3" aria-busy="true" aria-label="Loading comments">
+    {[0, 1, 2].map((idx) => (
+      <div
+        key={idx}
+        className="rounded-2xl bg-[#070d1f] border border-white/10 p-4 animate-pulse space-y-2.5"
+      >
+        <div className="flex items-center gap-3">
+          <div className="w-9 h-9 rounded-full bg-slate-800" />
+          <div className="space-y-1.5 flex-1">
+            <div className="h-3.5 w-28 rounded bg-slate-800" />
+            <div className="h-2.5 w-36 rounded bg-slate-800/70" />
+          </div>
+        </div>
+        <div className="h-3 w-full rounded bg-slate-800/80" />
+        <div className="h-3 w-3/4 rounded bg-slate-800/60" />
+      </div>
+    ))}
+  </div>
+);
 
 const Contact = () => {
-  // States untuk contact form
-  const [contactForm, setContactForm] = useState({
-    name: '',
-    email: '',
-    message: ''
-  });
-  const [contactErrors, setContactErrors] = useState({});
-  const [isSubmittingContact, setIsSubmittingContact] = useState(false);
+  const [settings, setSettings] = useState(DEFAULT_SITE_SETTINGS);
+  const [copiedEmail, setCopiedEmail] = useState(false);
 
-  // States untuk comments
-  const [commentForm, setCommentForm] = useState({
-    name: '',
-    message: '',
-    photo: null,
-    photoPreview: null
-  });
+  // Realtime comments state
   const [comments, setComments] = useState([]);
-  const [isSubmittingComment, setIsSubmittingComment] = useState(false);
-  const [isAdminOpen, setIsAdminOpen] = useState(false);
-  const [isLoginOpen, setIsLoginOpen] = useState(false);
+  const [commentsLoading, setCommentsLoading] = useState(true);
+  const [visibleCount, setVisibleCount] = useState(COMMENTS_PAGE_SIZE);
+  const [likedIds, setLikedIds] = useState(() => getLikedCommentIds());
+  const [likingMap, setLikingMap] = useState({});
 
-  // Safe context access with fallback
-  let isAuthenticated = false;
-  try {
-    const adminContext = useAdmin();
-    isAuthenticated = adminContext?.isAuthenticated || false;
-  } catch (err) {
-    console.warn('Admin context not available:', err.message);
-  }
+  // Leave a Comment form state
+  const [commentForm, setCommentForm] = useState({ name: '', message: '', honeypot: '' });
+  const [submittingComment, setSubmittingComment] = useState(false);
+  const [commentFeedback, setCommentFeedback] = useState({ type: '', text: '' });
 
-  // Validation functions
-  const validateEmail = (email) => {
-    const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
-    if (!email) return { isValid: false, message: 'Email is required' };
-    if (!emailRegex.test(email)) return { isValid: false, message: 'Please enter a valid email address' };
-    return { isValid: true, message: 'Email looks good!' };
-  };
-
-  const validateName = (name) => {
-    if (!name) return { isValid: false, message: 'Name is required' };
-    if (name.length < 2) return { isValid: false, message: 'Name must be at least 2 characters' };
-    if (name.length > 50) return { isValid: false, message: 'Name must be less than 50 characters' };
-    return { isValid: true, message: 'Perfect!' };
-  };
-
-  const validateMessage = (message) => {
-    if (!message) return { isValid: false, message: 'Message is required' };
-    if (message.length < 10) return { isValid: false, message: 'Message must be at least 10 characters' };
-    if (message.length > 500) return { isValid: false, message: 'Message must be less than 500 characters' };
-    return { isValid: true, message: `Great message! (${message.length}/500)` };
-  };
-
-  // Load comments dari Firebase (dengan fallback localStorage) - SAFE VERSION
   useEffect(() => {
-    const loadComments = async () => {
-      try {
-        const loadedComments = await getComments();
-        if (Array.isArray(loadedComments)) {
-          setComments(loadedComments);
-        } else {
-          setComments([]);
-        }
-      } catch (error) {
-        console.error('Error loading comments:', error);
-        // Fallback to empty array
-        setComments([]);
+    const unsubSettings = subscribeSiteSettings((next) => setSettings(next));
+    const unsubComments = subscribeComments({
+      includeHidden: false,
+      onUpdate: (list) => {
+        setComments(list);
+        setCommentsLoading(false);
+      },
+      onError: () => {
+        setCommentsLoading(false);
       }
+    });
+    return () => {
+      unsubSettings();
+      unsubComments();
     };
-    
-    loadComments();
   }, []);
 
-  // Handle contact form dengan EMAIL SYSTEM
-  const handleContactSubmit = async (e) => {
-    e.preventDefault();
-    
-    // Validate all fields
-    const nameValidation = validateName(contactForm.name);
-    const emailValidation = validateEmail(contactForm.email);
-    const messageValidation = validateMessage(contactForm.message);
-    
-    const newErrors = {};
-    
-    if (!nameValidation.isValid) newErrors.name = nameValidation.message;
-    if (!emailValidation.isValid) newErrors.email = emailValidation.message;
-    if (!messageValidation.isValid) newErrors.message = messageValidation.message;
-    
-    setContactErrors(newErrors);
-    
-    // If there are errors, don't submit
-    if (Object.keys(newErrors).length > 0) {
-      return;
-    }
-    
-    setIsSubmittingContact(true);
-    
-    try {
-      // Import the form submission utility
-      const { submitContactForm } = await import('../utils/formSubmission');
-      
-      // Submit form dengan DUAL method (Email + LocalStorage backup) untuk simple form
-      const submissionMethod = 'dual'; // Email untuk owner & user sekaligus!
-      const result = await submitContactForm(contactForm, { method: submissionMethod });
-      
-      if (result.success) {
-        console.log('✅ Simple contact form submitted successfully:', result);
-        
-        // Show success message
-        alert(`🎉 Pesan berhasil dikirim!
+  useEffect(() => {
+    refreshScrollMotion();
+  }, [visibleCount, comments.length]);
 
-📧 Email notification sudah dikirim ke saya
-📧 Email konfirmasi sudah dikirim ke Anda
-📱 Saya akan membalas via email dalam 24 jam
-
-Terima kasih telah menghubungi saya!`);
-        
-        // Reset form after successful submission
-        setContactForm({ name: '', email: '', message: '' });
-        setContactErrors({});
-        
-      } else {
-        throw new Error(result.message || 'Submission failed');
-      }
-      
-    } catch (error) {
-      console.error('❌ Contact form submission failed:', error);
-      
-      // Fallback: Save to localStorage only
-      const newMessage = {
-        id: Date.now(),
-        name: contactForm.name,
-        email: contactForm.email,
-        message: contactForm.message,
-        timestamp: new Date().toISOString(),
-        status: 'unread'
-      };
-
-      const savedMessages = localStorage.getItem('portfolioContactMessages');
-      const messages = savedMessages ? JSON.parse(savedMessages) : [];
-      const updatedMessages = [newMessage, ...messages];
-      localStorage.setItem('portfolioContactMessages', JSON.stringify(updatedMessages));
-      
-      alert(`⚠️ Email gagal terkirim, tapi pesan sudah tersimpan!
-
-Pesan Anda sudah tersimpan dan akan saya baca.
-Silakan hubungi saya langsung via:
-📧 nadhilarsy@gmail.com
-📱 WhatsApp: +62 812-7063-2690
-
-Error: ${error.message}`);
-      
-      // Reset form
-      setContactForm({ name: '', email: '', message: '' });
-      setContactErrors({});
-    }
-    
-    setIsSubmittingContact(false);
-  };
-
-  // Handle photo upload
-  const handlePhotoUpload = (e) => {
-    const file = e.target.files[0];
-    if (file) {
-      const reader = new FileReader();
-      reader.onload = () => {
-        setCommentForm(prev => ({
-          ...prev,
-          photo: file,
-          photoPreview: reader.result
-        }));
-      };
-      reader.readAsDataURL(file);
+  const handleCopyEmail = async () => {
+    const copied = await copyTextToClipboard(settings.email);
+    if (copied) {
+      setCopiedEmail(true);
+      setTimeout(() => setCopiedEmail(false), 2000);
     }
   };
 
-  // Handle comment submit - Firebase Version
   const handleCommentSubmit = async (e) => {
     e.preventDefault();
-    if (!commentForm.name.trim() || !commentForm.message.trim()) return;
-
-    setIsSubmittingComment(true);
+    setCommentFeedback({ type: '', text: '' });
+    setSubmittingComment(true);
 
     try {
-      const newCommentData = {
-        name: commentForm.name.trim(),
-        message: commentForm.message.trim(),
-        photo: commentForm.photoPreview || `https://ui-avatars.com/api/?name=${encodeURIComponent(commentForm.name)}&background=00ffdc&color=000754&size=100`
-      };
-
-      const savedComment = await addComment(newCommentData);
-      
-      // Update state dengan komentar baru
-      setComments(prevComments => [savedComment, ...prevComments]);
-      
-      // Reset form
-      setCommentForm({ name: '', message: '', photo: null, photoPreview: null });
-      
-      console.log('✅ Comment saved to Firebase successfully!');
-    } catch (error) {
-      console.error('❌ Error saving comment:', error);
-      // Error handling sudah ada di service (fallback localStorage)
-    }
-    
-    setIsSubmittingComment(false);
-  };
-
-  // Handle like comment - Firebase Version
-  const handleLikeComment = async (commentId) => {
-    try {
-      // Find current comment
-      const currentComment = comments.find(comment => comment.id === commentId);
-      if (!currentComment) return;
-      
-      const newLikes = currentComment.likes + 1;
-      
-      // Update Firebase
-      await updateCommentLikes(commentId, newLikes);
-      
-      // Update local state
-      const updatedComments = comments.map(comment => 
-        comment.id === commentId 
-          ? { ...comment, likes: newLikes }
-          : comment
-      );
-      setComments(updatedComments);
-      
-      console.log('✅ Comment likes updated in Firebase!');
-    } catch (error) {
-      console.error('❌ Error updating likes:', error);
-      // Error handling sudah ada di service (fallback localStorage)
+      const created = await addComment(commentForm);
+      setCommentForm({ name: '', message: '', honeypot: '' });
+      if (created.flaggedForModeration) {
+        setCommentFeedback({
+          type: 'info',
+          text: 'Your note was placed in moderation review before appearing publicly.'
+        });
+      } else {
+        setCommentFeedback({
+          type: 'success',
+          text: 'Comment published. Thank you for leaving a note.'
+        });
+      }
+    } catch (err) {
+      setCommentFeedback({
+        type: 'error',
+        text: err?.message || 'Unable to post your comment right now.'
+      });
+    } finally {
+      setSubmittingComment(false);
     }
   };
 
+  const handleToggleLike = async (comment) => {
+    if (likingMap[comment.id]) return;
+    setLikingMap((prev) => ({ ...prev, [comment.id]: true }));
+    try {
+      const res = await toggleCommentLike(comment.id, comment.likes);
+      setLikedIds((prev) => {
+        const next = new Set(prev);
+        if (res.liked) next.add(comment.id);
+        else next.delete(comment.id);
+        return next;
+      });
+    } catch {
+      // Revert handled by service
+    } finally {
+      setLikingMap((prev) => ({ ...prev, [comment.id]: false }));
+    }
+  };
 
-  const socialLinks = [
+  const connectCards = [
     {
       name: 'GitHub',
-      icon: <FaGithub />,
-      url: 'https://github.com/nadhil13',
-      color: 'from-gray-600 to-gray-800',
-      hoverColor: 'hover:shadow-gray-500/25'
+      handle: '@nadhil13',
+      detail: 'Public repositories & code',
+      href: settings.github,
+      icon: FaGithub
+    },
+    {
+      name: 'LinkedIn',
+      handle: '/in/muhammadnadhilarsy',
+      detail: 'Experience & internship profile',
+      href: settings.linkedin,
+      icon: FaLinkedin
     },
     {
       name: 'Instagram',
-      icon: <FaInstagram />,
-      url: 'https://instagram.com/_ndlasy',
-      color: 'from-pink-500 to-purple-600',
-      hoverColor: 'hover:shadow-pink-500/25'
+      handle: settings.instagramHandle || '@_ndlasy',
+      detail: 'Personal updates',
+      href: settings.instagram,
+      icon: FaInstagram
     },
     {
-      name: 'TikTok',
-      icon: <SiTiktok />,
-      url: 'https://tiktok.com/@y.phe',
-      color: 'from-black to-red-600',
-      hoverColor: 'hover:shadow-red-500/25'
+      name: 'Email',
+      handle: settings.email,
+      detail: 'Direct contact for opportunities',
+      href: `mailto:${settings.email}`,
+      icon: FaEnvelope
     }
   ];
 
+  const displayedComments = comments.slice(0, visibleCount);
+
   return (
-    <section id="contact" className="py-20 px-4 relative overflow-hidden">
-      {/* Background Effects */}
-      <div className="absolute inset-0 bg-gradient-to-br from-slate-900/20 via-transparent to-cyan-900/10"></div>
-      
-      {/* Floating Elements */}
-      <div className="absolute top-20 left-10 w-20 h-20 bg-cyan-500/10 rounded-full blur-xl animate-pulse"></div>
-      <div className="absolute bottom-20 right-10 w-32 h-32 bg-emerald-500/10 rounded-full blur-xl animate-pulse delay-1000"></div>
-      <div className="absolute top-1/2 left-1/4 w-16 h-16 bg-purple-500/10 rounded-full blur-xl animate-pulse delay-500"></div>
-
-      <div className="max-w-7xl mx-auto relative z-10">
-        {/* Title */}
-        <motion.div
-          initial={{ opacity: 0, y: 50 }}
-          whileInView={{ opacity: 1, y: 0 }}
-          viewport={{ once: true, amount: 0.2 }}
-          transition={{ duration: 0.8, ease: "easeOut" }}
-          className="text-center mb-20 relative"
-        >
-          <h2 className="text-display-md font-moderniz font-black mb-6 leading-tight tracking-tight">
-            <span className="bg-gradient-to-r from-cyan-400 via-emerald-400 to-cyan-600 bg-clip-text text-transparent">
-              GET IN
-            </span>
-            {' '}
-            <span className="text-white">TOUCH</span>
+    <section id="contact" className="relative py-16 sm:py-20 px-4 sm:px-6 lg:px-8">
+      <div className="max-w-7xl mx-auto space-y-12">
+        {/* Heading */}
+        <div data-scroll-reveal="section" className="text-center max-w-3xl mx-auto space-y-3">
+          <h2 className="text-2xl sm:text-3xl md:text-4xl lg:text-5xl font-bold font-moderniz text-white">
+            GET IN <span className="text-[#00ffdc]">TOUCH</span>
           </h2>
-          <p className="text-body-xl text-slate-300 font-cascadia font-medium leading-relaxed tracking-wide max-w-2xl mx-auto">
-            Mari berkolaborasi dan ciptakan sesuatu yang{' '}
-            <span className="font-semibold text-primary-300">amazing</span>!
+          <p className="text-sm sm:text-base text-slate-200 leading-relaxed">
+            {settings.availability}
           </p>
+        </div>
 
-        </motion.div>
-
-        <div className="grid lg:grid-cols-2 gap-12 lg:gap-20">
-          {/* Left Side - Contact Form & Social */}
-          <motion.div
-            initial={{ opacity: 0, x: -50 }}
-            whileInView={{ opacity: 1, x: 0 }}
-            viewport={{ once: true, amount: 0.3 }}
-            transition={{ duration: 0.8, ease: "easeOut" }}
-            className="space-y-8"
-          >
-            {/* Contact Form Panel */}
-            <div className="relative group">
-              <div className="absolute -inset-1 bg-gradient-to-r from-cyan-600 to-emerald-600 rounded-3xl blur opacity-25 group-hover:opacity-40 transition duration-1000"></div>
-              <div className="relative bg-slate-900/80 backdrop-blur-xl rounded-3xl p-8 border border-slate-700/50">
-                <div className="flex items-center gap-3 mb-6">
-                  <div className="p-3 bg-gradient-to-r from-cyan-600 to-emerald-600 rounded-full">
-                    <FaPaperPlane className="text-white text-xl" />
-                  </div>
-                  <div>
-                    <h3 className="text-heading-lg font-bold text-white leading-snug tracking-tight">Hubungi Saya</h3>
-                    <p className="text-body-md text-slate-400 font-medium leading-relaxed">Ada yang ingin didiskusikan? Kirim pesan ke saya!</p>
-                  </div>
+        {/* Balanced 2-Column Layout: Direct Contact & Connect (Left) | Comments & Guestbook (Right) */}
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-7 items-start">
+          {/* LEFT COLUMN: Direct Contact + Uniform Dark Navy Connect With Me */}
+          <div data-scroll-reveal="panel" className="lg:col-span-5 space-y-6 min-w-0">
+            <div className="rounded-3xl bg-[#0b1124]/95 border border-cyan-400/25 p-6 sm:p-7 space-y-5 shadow-xl">
+              <div className="flex items-center justify-between gap-3 border-b border-white/10 pb-4">
+                <div>
+                  <p className="font-cascadia text-[11px] uppercase tracking-wider text-[#00ffdc]">
+                    Direct Channels
+                  </p>
+                  <h3 className="text-lg font-bold text-white mt-0.5" data-no-reveal="true">
+                    Reach Out Directly
+                  </h3>
                 </div>
+                <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-emerald-500/10 border border-emerald-400/35 text-[11px] font-cascadia font-semibold text-emerald-300">
+                  <span className="w-1.5 h-1.5 rounded-full bg-emerald-400" aria-hidden="true" />
+                  2027 Intern
+                </span>
+              </div>
 
-                <form onSubmit={handleContactSubmit} className="space-y-6">
-                  {/* Nama Lengkap */}
-                  <div className="space-y-2">
-                    <label className="block text-sm font-medium text-white flex items-center gap-2">
-                      <FaUser className="w-4 h-4 text-cyan-400" />
-                      Nama Lengkap <span className="text-cyan-400">*</span>
-                    </label>
-                    <div className="relative">
-                      <FaUser className="absolute left-4 top-1/2 transform -translate-y-1/2 text-slate-400 w-4 h-4" />
-                      <input
-                        type="text"
-                        name="name"
-                        value={contactForm.name}
-                        onChange={(e) => setContactForm(prev => ({ ...prev, name: e.target.value }))}
-                        placeholder="Masukkan nama lengkap Anda"
-                        required
-                        className="w-full pl-12 pr-4 py-4 bg-slate-800/50 border border-slate-600/50 rounded-xl text-white placeholder-slate-400 focus:border-cyan-400 focus:ring-2 focus:ring-cyan-400/20 transition-all duration-300"
-                      />
-                    </div>
-                    {contactErrors.name && (
-                      <p className="text-red-400 text-sm flex items-center gap-2">
-                        <span>⚠️</span> {contactErrors.name}
-                      </p>
-                    )}
-                  </div>
-
-                  {/* Email */}
-                  <div className="space-y-2">
-                    <label className="block text-sm font-medium text-white flex items-center gap-2">
-                      <FaEnvelope className="w-4 h-4 text-cyan-400" />
-                      Email <span className="text-cyan-400">*</span>
-                    </label>
-                    <div className="relative">
-                      <FaEnvelope className="absolute left-4 top-1/2 transform -translate-y-1/2 text-slate-400 w-4 h-4" />
-                      <input
-                        type="email"
-                        name="email"
-                        value={contactForm.email}
-                        onChange={(e) => setContactForm(prev => ({ ...prev, email: e.target.value }))}
-                        placeholder="email@example.com"
-                        required
-                        className="w-full pl-12 pr-4 py-4 bg-slate-800/50 border border-slate-600/50 rounded-xl text-white placeholder-slate-400 focus:border-cyan-400 focus:ring-2 focus:ring-cyan-400/20 transition-all duration-300"
-                      />
-                    </div>
-                    {contactErrors.email && (
-                      <p className="text-red-400 text-sm flex items-center gap-2">
-                        <span>⚠️</span> {contactErrors.email}
-                      </p>
-                    )}
-                  </div>
-
-                  {/* Pesan */}
-                  <div className="space-y-2">
-                    <label className="block text-sm font-medium text-white flex items-center gap-2">
-                      <FaComment className="w-4 h-4 text-cyan-400" />
-                      Pesan <span className="text-cyan-400">*</span>
-                    </label>
-                    <div className="relative">
-                      <FaComment className="absolute left-4 top-4 text-slate-400 w-4 h-4" />
-                      <textarea
-                        name="message"
-                        value={contactForm.message}
-                        onChange={(e) => setContactForm(prev => ({ ...prev, message: e.target.value }))}
-                        placeholder="Ceritakan tentang proyek atau ide yang ingin Anda diskusikan..."
-                        required
-                        rows="5"
-                        maxLength={500}
-                        className="w-full pl-12 pr-4 py-4 bg-slate-800/50 border border-slate-600/50 rounded-xl text-white placeholder-slate-400 focus:border-cyan-400 focus:ring-2 focus:ring-cyan-400/20 transition-all duration-300 resize-none"
-                      />
-                    </div>
-                    {contactErrors.message && (
-                      <p className="text-red-400 text-sm flex items-center gap-2">
-                        <span>⚠️</span> {contactErrors.message}
-                      </p>
-                    )}
-                  </div>
-                  <InteractiveButton
-                    type="submit"
-                    disabled={isSubmittingContact}
-                    loading={isSubmittingContact}
-                    variant="primary"
-                    size="lg"
-                    className="w-full"
-                    icon={<FaPaperPlane />}
+              {/* Copyable primary email */}
+              <div className="rounded-2xl bg-[#070d1f] border border-white/10 p-4 flex flex-wrap items-center justify-between gap-3">
+                <div className="min-w-0">
+                  <span className="block font-cascadia text-[11px] uppercase tracking-wider text-slate-400">
+                    Primary Email
+                  </span>
+                  <a
+                    href={`mailto:${settings.email}`}
+                    className="text-sm font-semibold text-[#00ffdc] hover:text-cyan-200 break-all"
                   >
-                    Kirim Pesan
-                  </InteractiveButton>
-                </form>
+                    {settings.email}
+                  </a>
+                </div>
+                <button
+                  type="button"
+                  onClick={handleCopyEmail}
+                  className="inline-flex items-center gap-1.5 px-3 py-2 min-h-[38px] rounded-xl bg-[#141f3d] border border-cyan-400/35 text-xs font-semibold text-white hover:border-[#00ffdc] transition-colors flex-shrink-0"
+                >
+                  {copiedEmail ? (
+                    <>
+                      <FaCheck className="w-3 h-3 text-emerald-300" aria-hidden="true" />
+                      <span className="text-emerald-300">Copied</span>
+                    </>
+                  ) : (
+                    <>
+                      <FaCopy className="w-3 h-3 text-[#00ffdc]" aria-hidden="true" />
+                      <span>Copy</span>
+                    </>
+                  )}
+                </button>
+              </div>
+
+              <div className="flex flex-wrap items-center gap-3 text-xs text-slate-200">
+                <span className="inline-flex items-center gap-2 px-3 py-1.5 rounded-lg bg-[#070d1f] border border-white/10">
+                  <FaMapMarkerAlt className="w-3.5 h-3.5 text-[#00ffdc]" aria-hidden="true" />
+                  <span>{settings.location}</span>
+                </span>
+                <span className="px-3 py-1.5 rounded-lg bg-[#070d1f] border border-white/10 font-cascadia text-slate-300">
+                  {settings.education}
+                </span>
               </div>
             </div>
 
-            {/* Divider */}
-            <div className="flex items-center gap-4">
-              <div className="flex-1 h-px bg-gradient-to-r from-transparent via-slate-600 to-transparent"></div>
-              <span className="text-slate-400 font-semibold">atau</span>
-              <div className="flex-1 h-px bg-gradient-to-r from-transparent via-slate-600 to-transparent"></div>
-            </div>
+            {/* Connect With Me: Uniform dark navy cards with cyan icon accents ONLY */}
+            <div className="rounded-3xl bg-[#0b1124]/95 border border-white/10 p-6 sm:p-7 space-y-4 shadow-xl">
+              <div>
+                <p className="font-cascadia text-[11px] uppercase tracking-wider text-[#00ffdc]">
+                  Profiles
+                </p>
+                <h3 className="text-lg font-bold text-white mt-0.5" data-no-reveal="true">
+                  Connect With Me
+                </h3>
+              </div>
 
-            {/* Social Media Panel */}
-            <div className="relative group">
-              <div className="absolute -inset-1 bg-gradient-to-r from-purple-600 to-pink-600 rounded-3xl blur opacity-25 group-hover:opacity-40 transition duration-1000"></div>
-              <div className="relative bg-slate-900/80 backdrop-blur-xl rounded-3xl p-8 border border-slate-700/50">
-                <h3 className="text-heading-lg font-bold text-white mb-6 text-center leading-snug tracking-tight">Connect With Me</h3>
-                <div className="grid gap-4">
-                  {socialLinks.map((social, index) => (
-                    <motion.a
-                      key={social.name}
-                      href={social.url}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      initial={{ opacity: 0, y: 20 }}
-                      whileInView={{ opacity: 1, y: 0 }}
-                      viewport={{ once: true }}
-                      transition={{ duration: 0.5, delay: index * 0.1 }}
-                      whileHover={{ scale: 1.02, x: 10 }}
-                      className={`group flex items-center gap-4 p-4 bg-gradient-to-r ${social.color} rounded-xl text-white transition-all duration-300 ${social.hoverColor} hover:shadow-xl`}
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                {connectCards.map((item) => {
+                  const Icon = item.icon;
+                  const isExternal = item.href.startsWith('http');
+                  return (
+                    <a
+                      key={item.name}
+                      href={item.href}
+                      target={isExternal ? '_blank' : undefined}
+                      rel={isExternal ? 'noopener noreferrer' : undefined}
+                      className="group flex items-start gap-3 p-4 rounded-2xl bg-[#070d1f] border border-white/10 hover:border-[#00ffdc]/55 hover:bg-[#0c1630] transition-all min-w-0"
                     >
-                      <div className="text-2xl group-hover:scale-110 transition-transform duration-300">
-                        {social.icon}
+                      <div className="w-10 h-10 rounded-xl bg-[#101c3a] border border-cyan-400/30 flex items-center justify-center flex-shrink-0 group-hover:border-[#00ffdc]">
+                        <Icon className="w-4 h-4 text-[#00ffdc]" aria-hidden="true" />
                       </div>
-                      <div className="flex-1">
-                        <span className="font-bold text-body-md tracking-tight">{social.name}</span>
-                        <p className="text-caption-lg opacity-90 font-medium">Follow me on {social.name}</p>
+                      <div className="min-w-0 flex-1">
+                        <span className="block text-sm font-bold text-white group-hover:text-[#00ffdc] transition-colors">
+                          {item.name}
+                        </span>
+                        <span className="block font-cascadia text-[11px] text-cyan-200 truncate mt-0.5">
+                          {item.handle}
+                        </span>
+                        <span className="block text-[11px] text-slate-400 mt-0.5">
+                          {item.detail}
+                        </span>
                       </div>
-                      <div className="opacity-0 group-hover:opacity-100 transition-opacity duration-300">
-                        <FaReply className="rotate-180" />
-                      </div>
-                    </motion.a>
-                  ))}
-                </div>
+                    </a>
+                  );
+                })}
               </div>
             </div>
-          </motion.div>
+          </div>
 
-          {/* Right Side - Comments System */}
-          <motion.div
-            initial={{ opacity: 0, x: 50 }}
-            whileInView={{ opacity: 1, x: 0 }}
-            viewport={{ once: true, amount: 0.3 }}
-            transition={{ duration: 0.8, ease: "easeOut" }}
-            className="space-y-8"
-          >
-            {/* Comment Form Panel */}
-            <div className="relative group">
-              <div className="absolute -inset-1 bg-gradient-to-r from-emerald-600 to-blue-600 rounded-3xl blur opacity-25 group-hover:opacity-40 transition duration-1000"></div>
-              <div className="relative bg-slate-900/80 backdrop-blur-xl rounded-3xl p-8 border border-slate-700/50">
-                <div className="flex items-center gap-3 mb-6">
-                  <div className="p-3 bg-gradient-to-r from-emerald-600 to-blue-600 rounded-full">
-                    <FaComment className="text-white text-xl" />
+          {/* RIGHT COLUMN: Leave a Comment + Realtime Firestore Comments */}
+          <div data-scroll-reveal="panel" className="lg:col-span-7 rounded-3xl bg-[#0b1124]/95 border border-white/10 p-6 sm:p-7 space-y-6 shadow-xl min-w-0">
+            {/* Leave a Comment Form */}
+            <div className="space-y-4 pb-6 border-b border-white/10">
+              <div className="flex items-center justify-between gap-3">
+                <div className="flex items-center gap-2.5">
+                  <div className="w-9 h-9 rounded-xl bg-[#101c3a] border border-cyan-400/30 flex items-center justify-center">
+                    <FaComment className="w-4 h-4 text-[#00ffdc]" aria-hidden="true" />
                   </div>
                   <div>
-                    <h3 className="text-2xl font-bold text-white">Leave a Comment</h3>
-                    <p className="text-slate-400">Share your thoughts!</p>
+                    <h3 className="text-lg font-bold text-white" data-no-reveal="true">
+                      Leave a Comment
+                    </h3>
+                    <p className="text-xs text-slate-300">
+                      Share quick feedback or say hello. Spam is automatically filtered.
+                    </p>
                   </div>
                 </div>
+              </div>
 
-                <form onSubmit={handleCommentSubmit} className="space-y-6">
-                  <div className="flex gap-4">
-                    <div className="flex-shrink-0">
-                      <div className="relative">
-                        <div className="w-16 h-16 rounded-full bg-slate-700 border-2 border-slate-600 overflow-hidden">
-                          {commentForm.photoPreview ? (
-                            <img src={commentForm.photoPreview} alt="Preview" className="w-full h-full object-cover" />
-                          ) : (
-                            <div className="w-full h-full flex items-center justify-center text-slate-400">
-                              <FaCamera />
-                            </div>
-                          )}
-                        </div>
-                        <label className="absolute -bottom-2 -right-2 bg-cyan-600 text-white p-2 rounded-full cursor-pointer hover:bg-cyan-500 transition-colors duration-300">
-                          <FaCamera className="text-sm" />
-                          <input
-                            type="file"
-                            accept="image/*"
-                            onChange={handlePhotoUpload}
-                            className="hidden"
-                          />
-                        </label>
-                      </div>
-                    </div>
-                    <div className="flex-1 space-y-4">
-                      <input
-                        type="text"
-                        placeholder="Your Name"
-                        value={commentForm.name}
-                        onChange={(e) => setCommentForm(prev => ({ ...prev, name: e.target.value }))}
-                        className="w-full px-4 py-3 bg-slate-800/50 border border-slate-600/50 rounded-xl text-white placeholder-slate-400 focus:border-emerald-400 focus:ring-2 focus:ring-emerald-400/20 transition-all duration-300"
-                        required
-                      />
-                      <textarea
-                        placeholder="Write your comment..."
-                        rows="3"
-                        value={commentForm.message}
-                        onChange={(e) => setCommentForm(prev => ({ ...prev, message: e.target.value }))}
-                        className="w-full px-4 py-3 bg-slate-800/50 border border-slate-600/50 rounded-xl text-white placeholder-slate-400 focus:border-emerald-400 focus:ring-2 focus:ring-emerald-400/20 transition-all duration-300 resize-none"
-                        required
-                      ></textarea>
-                    </div>
-                  </div>
+              <form onSubmit={handleCommentSubmit} className="space-y-3.5">
+                <div className="sr-only" aria-hidden="true">
+                  <label htmlFor="comment-hp">Website</label>
+                  <input
+                    id="comment-hp"
+                    name="website"
+                    type="text"
+                    tabIndex={-1}
+                    autoComplete="off"
+                    value={commentForm.honeypot}
+                    onChange={(e) => setCommentForm((p) => ({ ...p, honeypot: e.target.value }))}
+                  />
+                </div>
 
-                  <motion.button
-                    type="submit"
-                    disabled={isSubmittingComment}
-                    whileHover={{ scale: 1.02 }}
-                    whileTap={{ scale: 0.98 }}
-                    className="w-full bg-gradient-to-r from-emerald-600 to-blue-600 hover:from-emerald-500 hover:to-blue-500 text-white font-semibold py-4 px-8 rounded-xl transition-all duration-300 flex items-center justify-center gap-3 shadow-lg hover:shadow-emerald-500/25 disabled:opacity-50"
+                <div>
+                  <label
+                    htmlFor="comment-name"
+                    className="block font-cascadia text-xs font-semibold text-slate-200 mb-1"
                   >
-                    {isSubmittingComment ? (
-                      <div className="w-6 h-6 border-2 border-white border-t-transparent rounded-full animate-spin"></div>
+                    Name
+                  </label>
+                  <input
+                    id="comment-name"
+                    name="name"
+                    type="text"
+                    autoComplete="name"
+                    maxLength={60}
+                    placeholder="Your name"
+                    value={commentForm.name}
+                    onChange={(e) => setCommentForm((p) => ({ ...p, name: e.target.value }))}
+                    className="w-full px-3.5 py-2.5 rounded-xl bg-[#070d1f] border border-white/15 text-sm text-white placeholder-slate-400 focus:outline-none focus:border-[#00ffdc] focus:ring-2 focus:ring-[#00ffdc]/25"
+                    required
+                  />
+                </div>
+
+                <div>
+                  <div className="flex items-center justify-between mb-1">
+                    <label
+                      htmlFor="comment-message"
+                      className="block font-cascadia text-xs font-semibold text-slate-200"
+                    >
+                      Comment
+                    </label>
+                    <span className="font-cascadia text-[11px] text-slate-400">
+                      {commentForm.message.length}/500
+                    </span>
+                  </div>
+                  <textarea
+                    id="comment-message"
+                    name="message"
+                    rows={3}
+                    maxLength={500}
+                    placeholder="Write a note or feedback..."
+                    value={commentForm.message}
+                    onChange={(e) => setCommentForm((p) => ({ ...p, message: e.target.value }))}
+                    className="w-full px-3.5 py-2.5 rounded-xl bg-[#070d1f] border border-white/15 text-sm text-white placeholder-slate-400 focus:outline-none focus:border-[#00ffdc] focus:ring-2 focus:ring-[#00ffdc]/25 resize-y"
+                    required
+                  />
+                </div>
+
+                {commentFeedback.text && (
+                  <div
+                    role="status"
+                    className={`p-3 rounded-xl border text-xs flex items-center gap-2 ${
+                      commentFeedback.type === 'error'
+                        ? 'bg-red-500/15 border-red-400/40 text-red-200'
+                        : commentFeedback.type === 'info'
+                          ? 'bg-amber-500/15 border-amber-400/40 text-amber-200'
+                          : 'bg-emerald-500/15 border-emerald-400/40 text-emerald-200'
+                    }`}
+                  >
+                    {commentFeedback.type === 'error' ? (
+                      <FaExclamationTriangle className="flex-shrink-0" aria-hidden="true" />
                     ) : (
-                      <>
-                        <FaComment />
-                        <span>Post Comment</span>
-                      </>
+                      <FaCheck className="flex-shrink-0" aria-hidden="true" />
                     )}
-                  </motion.button>
-                </form>
-              </div>
-            </div>
-
-            {/* Comments Display */}
-            <div className="space-y-4">
-              <h4 className="text-xl font-bold text-white flex items-center gap-2">
-                <FaComment className="text-cyan-400" />
-                Comments ({comments.length})
-              </h4>
-              
-              <div className="space-y-4 max-h-96 overflow-y-auto custom-scrollbar">
-                <AnimatePresence>
-                  {comments.map((comment, index) => (
-                    <motion.div
-                      key={comment.id}
-                      initial={{ opacity: 0, y: 50, scale: 0.9 }}
-                      animate={{ opacity: 1, y: 0, scale: 1 }}
-                      exit={{ opacity: 0, scale: 0.9, x: -100 }}
-                      transition={{ duration: 0.5, delay: index * 0.1 }}
-                      className="group relative bg-slate-800/50 backdrop-blur-sm rounded-2xl p-6 border border-slate-700/30 hover:border-cyan-400/30 transition-all duration-300"
-                    >
-                      <div className="flex gap-4">
-                        <img 
-                          src={comment.photo} 
-                          alt={comment.name}
-                          className="w-12 h-12 rounded-full object-cover border-2 border-slate-600"
-                        />
-                        <div className="flex-1">
-                          <div className="flex items-start justify-between">
-                            <div>
-                              <h5 className="font-semibold text-white">{comment.name}</h5>
-                              <p className="text-xs text-slate-400">
-                                {new Date(comment.timestamp).toLocaleDateString('id-ID', {
-                                  year: 'numeric',
-                                  month: 'long',
-                                  day: 'numeric',
-                                  hour: '2-digit',
-                                  minute: '2-digit'
-                                })}
-                              </p>
-                            </div>
-                          </div>
-                          <p className="text-slate-300 mt-2 leading-relaxed">{comment.message}</p>
-                          <div className="flex items-center gap-4 mt-4">
-                            <button
-                              onClick={() => handleLikeComment(comment.id)}
-                              className="flex items-center gap-2 text-slate-400 hover:text-red-400 transition-colors duration-300 group/like"
-                            >
-                              <FaHeart className="group-hover/like:scale-110 transition-transform duration-300" />
-                              <span className="text-sm">{comment.likes}</span>
-                            </button>
-                          </div>
-                        </div>
-                      </div>
-                    </motion.div>
-                  ))}
-                </AnimatePresence>
-                
-                {comments.length === 0 && (
-                  <div className="text-center py-12 text-slate-400">
-                    <FaComment className="text-4xl mx-auto mb-4 opacity-50" />
-                    <p>Belum ada komentar. Jadilah yang pertama!</p>
+                    <span>{commentFeedback.text}</span>
                   </div>
                 )}
-              </div>
+
+                <button
+                  type="submit"
+                  disabled={
+                    submittingComment ||
+                    commentForm.name.trim().length < 2 ||
+                    commentForm.message.trim().length < 3
+                  }
+                  className="inline-flex items-center gap-2 px-5 py-2.5 min-h-[42px] rounded-xl bg-[#00ffdc] text-[#060010] font-bold text-xs sm:text-sm hover:bg-cyan-300 disabled:opacity-40 disabled:cursor-not-allowed transition-colors"
+                >
+                  <FaPaperPlane className="w-3.5 h-3.5" aria-hidden="true" />
+                  <span>{submittingComment ? 'Posting...' : 'Post Comment'}</span>
+                </button>
+              </form>
             </div>
-          </motion.div>
+
+            {/* Realtime Comments List */}
+            <div className="space-y-4">
+              <div className="flex items-center justify-between gap-2">
+                <h4 className="font-cascadia text-xs font-bold uppercase tracking-wider text-cyan-200">
+                  Public Comments
+                </h4>
+                {!commentsLoading && (
+                  <span className="font-cascadia text-xs text-slate-300 tabular-nums">
+                    {comments.length} {comments.length === 1 ? 'comment' : 'comments'}
+                  </span>
+                )}
+              </div>
+
+              {commentsLoading ? (
+                <CommentSkeleton />
+              ) : comments.length === 0 ? (
+                <div className="rounded-2xl bg-[#070d1f] border border-white/10 p-6 text-center text-sm text-slate-300">
+                  No public comments yet. Be the first to leave a note above.
+                </div>
+              ) : (
+                <div className="space-y-3">
+                  <AnimatePresence initial={false}>
+                    {displayedComments.map((comment) => {
+                      const isLiked = likedIds.has(comment.id);
+                      const isBusy = Boolean(likingMap[comment.id]);
+                      return (
+                        <motion.article
+                          key={comment.id}
+                          initial={{ opacity: 0, y: 10 }}
+                          animate={{ opacity: 1, y: 0 }}
+                          exit={{ opacity: 0, y: -8 }}
+                          transition={{ duration: 0.2 }}
+                          className="rounded-2xl bg-[#070d1f] border border-white/10 p-4 space-y-2.5 min-w-0 overflow-hidden"
+                        >
+                          <div className="flex items-start justify-between gap-3 min-w-0">
+                            <div className="flex items-center gap-3 min-w-0">
+                              <div
+                                aria-hidden="true"
+                                className="w-9 h-9 rounded-full bg-[#101c3a] border border-cyan-400/35 flex items-center justify-center font-cascadia text-xs font-bold text-[#00ffdc] flex-shrink-0"
+                              >
+                                {getInitials(comment.name)}
+                              </div>
+                              <div className="min-w-0">
+                                <p className="text-sm font-bold text-white truncate">
+                                  {comment.name}
+                                </p>
+                                <p className="font-cascadia text-[11px] text-slate-400">
+                                  {formatWibDate(comment.timestamp)}
+                                </p>
+                              </div>
+                            </div>
+
+                            <button
+                              type="button"
+                              disabled={isBusy}
+                              onClick={() => handleToggleLike(comment)}
+                              aria-pressed={isLiked}
+                              aria-label={isLiked ? `Unlike comment by ${comment.name}` : `Like comment by ${comment.name}`}
+                              className={`inline-flex items-center gap-1.5 px-3 py-1.5 min-h-[34px] rounded-lg border text-xs font-cascadia font-semibold transition-colors flex-shrink-0 ${
+                                isLiked
+                                  ? 'bg-[#00ffdc]/15 border-[#00ffdc]/60 text-[#00ffdc]'
+                                  : 'bg-[#0e1733] border-white/15 text-slate-300 hover:border-cyan-400/45 hover:text-white'
+                              }`}
+                            >
+                              {isLiked ? (
+                                <FaHeart className="w-3 h-3 text-[#00ffdc]" aria-hidden="true" />
+                              ) : (
+                                <FaRegHeart className="w-3 h-3" aria-hidden="true" />
+                              )}
+                              <span className="tabular-nums">{comment.likes}</span>
+                            </button>
+                          </div>
+
+                          <p className="text-xs sm:text-sm text-slate-200 leading-relaxed whitespace-pre-wrap break-words [overflow-wrap:anywhere]">
+                            {comment.message}
+                          </p>
+                        </motion.article>
+                      );
+                    })}
+                  </AnimatePresence>
+
+                  {comments.length > COMMENTS_PAGE_SIZE && (
+                    <div className="pt-1 flex justify-center">
+                      {visibleCount < comments.length ? (
+                        <button
+                          type="button"
+                          onClick={() => setVisibleCount((prev) => prev + COMMENTS_PAGE_SIZE)}
+                          className="px-4 py-2 min-h-[38px] rounded-xl bg-[#101c3a] border border-cyan-400/30 text-xs font-semibold text-cyan-100 hover:border-[#00ffdc] hover:text-[#00ffdc] transition-colors"
+                        >
+                          Show More Comments ({comments.length - visibleCount} remaining)
+                        </button>
+                      ) : (
+                        <button
+                          type="button"
+                          onClick={() => setVisibleCount(COMMENTS_PAGE_SIZE)}
+                          className="px-4 py-2 min-h-[38px] rounded-xl bg-[#070d1f] border border-white/15 text-xs font-semibold text-slate-300 hover:text-white transition-colors"
+                        >
+                          Show Fewer Comments
+                        </button>
+                      )}
+                    </div>
+                  )}
+                </div>
+              )}
+            </div>
+          </div>
         </div>
       </div>
-
-      {/* Admin Messages Modal */}
-      <AnimatePresence>
-        {isAdminOpen && (
-          <AdminMessages 
-            isOpen={isAdminOpen}
-            onClose={() => setIsAdminOpen(false)}
-          />
-        )}
-      </AnimatePresence>
-
-      {/* Custom Scrollbar Styles */}
-      <style jsx>{`
-        .custom-scrollbar::-webkit-scrollbar {
-          width: 6px;
-        }
-        .custom-scrollbar::-webkit-scrollbar-track {
-          background: rgba(51, 65, 85, 0.3);
-          border-radius: 3px;
-        }
-        .custom-scrollbar::-webkit-scrollbar-thumb {
-          background: linear-gradient(to bottom, #06b6d4, #10b981);
-          border-radius: 3px;
-        }
-        .custom-scrollbar::-webkit-scrollbar-thumb:hover {
-          background: linear-gradient(to bottom, #0891b2, #059669);
-        }
-      `}</style>
     </section>
   );
 };

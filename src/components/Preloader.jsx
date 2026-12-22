@@ -13,6 +13,20 @@ const Preloader = ({ onFinished }) => {
   const [assetError, setAssetError] = useState(false);
   const fullText = "www.nadhilarsy.com";
 
+  // Respect reduced motion only when user explicitly enabled it at OS level
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const prefersReduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    if (prefersReduced) {
+      setTypedText(fullText);
+      const fastExit = setTimeout(() => {
+        setFadeOut(true);
+        setTimeout(onFinished, 250);
+      }, 600);
+      return () => clearTimeout(fastExit);
+    }
+  }, [fullText, onFinished]);
+
   // Efek untuk memunculkan konten setelah jeda singkat
   useEffect(() => {
     const initialTimer = setTimeout(() => {
@@ -89,9 +103,8 @@ const Preloader = ({ onFinished }) => {
                   
                   {/* Jika terjadi error, tampilkan pesan error saja */}
                   {assetError && (
-                    <div className="text-center text-gray-400">
-                      <motion.div className="text-6xl mb-4" animate={{ scale: [1, 1.1, 1] }} transition={{ duration: 2, repeat: Infinity }}>🚀</motion.div>
-                      <div className="text-sm">Loading Portfolio...</div>
+                    <div className="text-center text-slate-200">
+                      <div className="text-sm font-cascadia font-semibold text-cyan-200">Loading Portfolio...</div>
                     </div>
                   )}
 
@@ -114,14 +127,8 @@ const Preloader = ({ onFinished }) => {
                         // Lapisan ini menutupi Spline yang sedang loading di belakangnya
                         className="absolute inset-0 flex flex-col items-center justify-center bg-[#060010]"
                       >
-                        <motion.div 
-                          className="text-6xl mb-4" 
-                          animate={{ scale: [1, 1.1, 1], rotate: [0, 5, -5, 0] }} 
-                          transition={{ duration: 2, repeat: Infinity, ease: "easeInOut" }}
-                        >
-                          ⚡
-                        </motion.div>
-                        <div className="text-sm font-cascadia">Loading 3D Robot...</div>
+                        <div className="w-8 h-8 border-2 border-[#00ffdc] border-t-transparent rounded-full animate-spin mb-3" />
+                        <div className="text-sm font-cascadia font-semibold text-cyan-100">Loading 3D Robot...</div>
                       </motion.div>
                     )}
                   </AnimatePresence>
@@ -140,7 +147,7 @@ const Preloader = ({ onFinished }) => {
               <motion.div
                 initial={{ opacity: 0 }}
                 animate={{ opacity: 1, transition: { duration: 0.8, delay: 0.5 } }}
-                className="font-cascadia text-lg md:text-xl text-gray-400 mb-8 break-all"
+                className="font-cascadia text-lg md:text-xl text-slate-200 mb-8 break-all"
               >
                 <span>{typedText}</span>
                 <span className="animate-blink">|</span>
@@ -150,13 +157,13 @@ const Preloader = ({ onFinished }) => {
                 animate={{ opacity: 1, y: 0, transition: { duration: 0.8, delay: 0.8 } }}
                 className="flex justify-center gap-6"
               >
-                <a href="https://github.com/nadhil13" target="_blank" rel="noopener noreferrer" className="hover:text-[#00ffdc] transition-all duration-300 transform hover:scale-110">
+                <a href="https://github.com/nadhil13" target="_blank" rel="noopener noreferrer" aria-label="GitHub Profile" className="hover:text-[#00ffdc] transition-all duration-300 transform hover:scale-110">
                   <Github size={32} />
                 </a>
-                <a href="https://www.linkedin.com/in/muhammad-nadhil-arsy-al-wafi-b7546125b/" target="_blank" rel="noopener noreferrer" className="hover:text-[#00ffdc] transition-all duration-300 transform hover:scale-110">
+                <a href="https://www.linkedin.com/in/muhammadnadhilarsy/" target="_blank" rel="noopener noreferrer" aria-label="LinkedIn Profile" className="hover:text-[#00ffdc] transition-all duration-300 transform hover:scale-110">
                   <Linkedin size={32} />
                 </a>
-                <a href="https://www.instagram.com/_ndlasy" target="_blank" rel="noopener noreferrer" className="hover:text-[#00ffdc] transition-all duration-300 transform hover:scale-110">
+                <a href="https://www.instagram.com/_ndlasy" target="_blank" rel="noopener noreferrer" aria-label="Instagram Profile" className="hover:text-[#00ffdc] transition-all duration-300 transform hover:scale-110">
                   <Instagram size={32} />
                 </a>
               </motion.div>

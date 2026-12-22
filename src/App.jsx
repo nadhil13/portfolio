@@ -16,9 +16,13 @@ import { IconCloud } from './components/IconCloud';
 import { VelocityScroll } from './components/VelocityScroll';
 import ProjectSection from './components/ProjectSection';
 import Contact from './components/Contact';
+import Footer from './components/Footer';
+import AdminDashboard from './components/admin/AdminDashboard';
 import { NavbarProvider } from './contexts/NavbarContext';
 import { AdminProvider } from './contexts/AdminContext';
 import { ThemeProvider } from './contexts/ThemeContext';
+import { subscribeSiteSettings, DEFAULT_SITE_SETTINGS } from './services/settingsService';
+import { refreshScrollMotion } from './lib/scrollMotion';
 
 import InteractiveButton from './components/InteractiveButton';
 import LazyImage from './components/LazyImage';
@@ -164,13 +168,9 @@ const SafeSpline = ({ scene, className, onLoadStateChange, ...props }) => {
           </motion.div>
 
           {/* Dynamic Loading Text */}
-          <motion.div 
-            className="text-body-md font-semibold mb-2"
-            animate={{ opacity: [0.5, 1, 0.5] }}
-            transition={{ duration: 2, repeat: Infinity, ease: "easeInOut" }}
-          >
-            {retryCount > 0 ? `Retrying... (${retryCount}/${maxRetries})` : 'Loading 3D Robot'}
-          </motion.div>
+          <div className="text-body-md font-bold text-white mb-2">
+            {retryCount > 0 ? `Retrying 3D Robot... (${retryCount}/${maxRetries})` : 'Loading 3D Robot...'}
+          </div>
           
           {/* Enhanced Progress Bar */}
           <div className="w-40 h-2 bg-dark-700 rounded-full overflow-hidden mx-auto mb-4">
@@ -182,15 +182,13 @@ const SafeSpline = ({ scene, className, onLoadStateChange, ...props }) => {
           </div>
 
           {/* Connection Status */}
-          <motion.p 
-            className="text-caption-md text-dark-400 mb-2"
-            animate={{ opacity: [0.7, 1, 0.7] }}
-            transition={{ duration: 1.8, repeat: Infinity }}
-          >
-            {connectionSpeed !== 'unknown' && `Connection: ${connectionSpeed.toUpperCase()}`}
-          </motion.p>
+          {connectionSpeed !== 'unknown' && (
+            <p className="text-caption-md text-cyan-200 mb-2">
+              Connection: {connectionSpeed.toUpperCase()}
+            </p>
+          )}
           
-          <p className="text-caption-sm text-dark-500">
+          <p className="text-caption-sm text-slate-200">
             Initializing 3D environment... {Math.round(loadProgress)}%
           </p>
         </div>
@@ -206,21 +204,19 @@ const SafeSpline = ({ scene, className, onLoadStateChange, ...props }) => {
         animate={{ opacity: 1, scale: 1 }}
         transition={{ duration: 0.5 }}
       >
-        <div className="text-center text-accent-300 p-8 space-y-4">
-          <motion.div
-            className="w-16 h-16 mx-auto rounded-card-lg bg-gradient-dark border border-accent-400/30 flex items-center justify-center shadow-glow-accent-md"
-            whileHover={{ scale: 1.05, rotate: 5 }}
-            transition={{ duration: 0.3 }}
-          >
-            <span className="text-3xl">⚠️</span>
-          </motion.div>
+        <div className="text-center text-white p-6 space-y-4">
+          <img
+            src={ZAINFIX}
+            alt="Muhammad Nadhil Arsy Al-Wafi portrait preview"
+            className="w-32 h-32 mx-auto rounded-2xl object-cover object-top border border-primary-400/40"
+          />
           
           <div>
-            <h3 className="text-heading-sm font-bold mb-2">3D Content Unavailable</h3>
-            <p className="text-body-sm text-dark-400 mb-4 max-w-xs mx-auto">
+            <h3 className="text-heading-sm font-bold text-white mb-1">3D Robot Preview Unavailable</h3>
+            <p className="text-body-sm text-slate-200 mb-4 max-w-xs mx-auto">
               {retryCount >= maxRetries 
-                ? 'Unable to load 3D model after multiple attempts'
-                : 'Failed to load 3D content'
+                ? 'Unable to load the interactive 3D robot after multiple attempts.'
+                : 'Failed to load the 3D scene on this device.'
               }
             </p>
           </div>
@@ -232,23 +228,20 @@ const SafeSpline = ({ scene, className, onLoadStateChange, ...props }) => {
               variant="accent"
               size="sm"
               disabled={loading}
-              icon={<span>🔄</span>}
             >
               Try Again
             </InteractiveButton>
             
-            <motion.button
-              className="text-caption-md text-dark-500 hover:text-dark-300 transition-colors duration-200"
-              whileHover={{ scale: 1.05 }}
-              whileTap={{ scale: 0.95 }}
+            <button
+              type="button"
+              className="text-caption-md text-slate-300 hover:text-white transition-colors duration-200"
               onClick={() => {
-                // Fallback to 2D mode
                 setError(false);
                 onLoadStateChange?.({ loading: false, error: false, loaded: false, fallback: true });
               }}
             >
-              Switch to 2D Preview
-            </motion.button>
+              Keep Static Portrait
+            </button>
           </div>
 
           {/* Technical Details (for development) */}
@@ -293,11 +286,56 @@ const SafeSpline = ({ scene, className, onLoadStateChange, ...props }) => {
 
 
 function App() {
+  const [isAdminRoute, setIsAdminRoute] = useState(
+    () => typeof window !== 'undefined' && window.location.pathname.startsWith('/admin')
+  );
+  const [siteSettings, setSiteSettings] = useState(DEFAULT_SITE_SETTINGS);
   // 1. State untuk mengontrol visibilitas aset 3D (default: aktif)
   const [is3dEnabled, setIs3dEnabled] = useState(true); // Changed to true to enable 3D
   const [splineLoadState, setSplineLoadState] = useState({ loading: true, error: false, loaded: false });
   const [selectedProject, setSelectedProject] = useState(null);
   const [showProjectPreview, setShowProjectPreview] = useState(false);
+  const [verifiedCounts, setVerifiedCounts] = useState({
+    projectsCount: 11,
+    certificatesCount: 30,
+    assessedCount: 23,
+    awardsCount: 7
+  });
+
+  const navigateRoute = useCallback((path) => {
+    if (typeof window === 'undefined') return;
+    if (window.location.pathname !== path) {
+      window.history.pushState({}, '', path);
+    }
+    const adminActive = path.startsWith('/admin');
+    setIsAdminRoute(adminActive);
+    window.scrollTo({ top: 0, behavior: 'auto' });
+    if (!adminActive) {
+      setTimeout(() => refreshScrollMotion(), 220);
+    }
+  }, []);
+
+  useEffect(() => {
+    const syncRoute = () => {
+      const adminActive = window.location.pathname.startsWith('/admin');
+      setIsAdminRoute(adminActive);
+      if (!adminActive) {
+        setTimeout(() => refreshScrollMotion(), 220);
+      }
+    };
+    window.addEventListener('popstate', syncRoute);
+    return () => window.removeEventListener('popstate', syncRoute);
+  }, []);
+
+  useEffect(() => {
+    const unsub = subscribeSiteSettings((next) => {
+      setSiteSettings(next);
+      if (typeof next.default3dEnabled === 'boolean') {
+        setIs3dEnabled(next.default3dEnabled);
+      }
+    });
+    return () => unsub();
+  }, []);
   
   // Responsive hook
   const { 
@@ -332,30 +370,41 @@ function App() {
     setIs3dEnabled(prev => !prev);
   };
 
-  // Data untuk card statistik dengan color theming
+  const handleStatsChange = useCallback((counts) => {
+    setVerifiedCounts((prev) =>
+      prev.projectsCount === counts.projectsCount &&
+      prev.certificatesCount === counts.certificatesCount &&
+      prev.assessedCount === counts.assessedCount &&
+      prev.awardsCount === counts.awardsCount
+        ? prev
+        : counts
+    );
+  }, []);
+
+  // Verified portfolio summary stats computed dynamically from live curated data
   const stats = [
     { 
       icon: <FaCode />, 
-      value: "8", 
-      title: "TOTAL PROJECTS", 
-      description: "Innovative web solutions crafted",
-      color: "primary", // Cyan theme
+      value: String(verifiedCounts.projectsCount), 
+      title: "CURATED PROJECTS", 
+      description: "Live GitHub synced & verified work",
+      color: "primary",
       gradient: "gradient-primary"
     },
     { 
       icon: <FaCertificate />, 
-      value: "17", 
-      title: "CERTIFICATES", 
-      description: "Professional skills validated",
-      color: "success", // Emerald theme  
+      value: String(verifiedCounts.certificatesCount), 
+      title: "CREDENTIALS & AWARDS", 
+      description: `${verifiedCounts.assessedCount} certifications · ${verifiedCounts.awardsCount} honors (no attendance)`,
+      color: "success",
       gradient: "gradient-success"
     },
     { 
       icon: <FaGlobe />, 
-      value: "3", 
-      title: "YEARS OF EXPERIENCE", 
-      description: "Continuous learning journey",
-      color: "secondary", // Purple theme
+      value: "3.81", 
+      title: "ITPLN GPA / 4.00", 
+      description: "Informatics Engineering · SAQ Lab since Aug 2024",
+      color: "secondary",
       gradient: "gradient-secondary"
     },
   ];
@@ -370,29 +419,44 @@ function App() {
     setSelectedProject(null);
   };
 
+  if (isAdminRoute) {
+    return (
+      <ThemeProvider>
+        <AdminProvider>
+          <SEOHead title="Admin Dashboard | Muhammad Nadhil Arsy Al-Wafi" />
+          <AdminDashboard onExitToPublic={() => navigateRoute('/')} />
+        </AdminProvider>
+      </ThemeProvider>
+    );
+  }
+
   return (
     <ThemeProvider>
       <AdminProvider>
         <NavbarProvider>
           <SEOHead />
           <PerformanceOptimizer />
-        <div className="relative min-h-screen bg-[#060010] overflow-hidden">
+        <div className="relative min-h-screen bg-[#060010] overflow-x-clip">
           {/* LAPISAN 1: BACKGROUND ANIMASI */}
           <div className="absolute inset-0 z-0">
             <Squares speed={0.3} squareSize={35} direction="diagonal" borderColor="rgba(255, 255, 255, 0.03)" hoverFillColor="rgba(31, 137, 187, 0.53)" />
           </div>
           
-          {/* 2. Tombol untuk mengaktifkan/menonaktifkan aset 3D */}
+          {/* 2. Tombol untuk mengaktifkan/menonaktifkan aset 3D dengan label jelas */}
           <button
+            type="button"
             onClick={toggle3dAssets}
+            aria-pressed={is3dEnabled}
+            aria-label={`Toggle 3D Assets (${is3dEnabled ? 'On' : 'Off'})`}
             title={`Toggle 3D Assets (${is3dEnabled ? 'On' : 'Off'})`}
-            className={`fixed top-24 right-4 z-50 p-3 rounded-full border backdrop-blur-sm transition-all duration-300 ease-in-out hover:scale-110
+            className={`fixed bottom-5 right-4 lg:top-24 lg:bottom-auto z-50 px-3 py-2.5 min-h-[44px] rounded-full border backdrop-blur-sm transition-all duration-300 ease-in-out hover:scale-105 flex items-center gap-2 text-xs font-semibold
               ${is3dEnabled
-                ? 'bg-cyan-500/20 border-cyan-400 text-cyan-300 shadow-[0_0_12px_2px_#00ffdc80]'
-                : 'bg-slate-800/50 border-slate-700 text-slate-400'
+                ? 'bg-cyan-500/20 border-cyan-400 text-cyan-200 shadow-[0_0_12px_2px_#00ffdc80]'
+                : 'bg-slate-900/85 border-slate-600 text-slate-200'
               }`}
           >
-            <FaCube className="h-5 w-5" />
+            <FaCube className="h-4 w-4" aria-hidden="true" />
+            <span>{is3dEnabled ? '3D: On' : '3D: Off'}</span>
           </button>
 
           {/* HEADER FIXED DI ATAS MAIN */}
@@ -436,16 +500,16 @@ function App() {
                   className="space-y-2 sm:space-y-3"
                 >
                     <p className="text-xs sm:text-sm md:text-base lg:text-lg font-cascadia leading-relaxed text-white max-w-full lg:max-w-2xl mx-auto lg:mx-0">
-                      I craft responsive and visually engaging websites using React, Tailwind CSS, and modern web technologies.
+                      Informatics Engineering student at Institut Teknologi PLN (GPA 3.81/4.00) building institutional web platforms, warehouse digitization apps, and structured QA workflows. Open to software engineering, data/AI, and QA internship opportunities in 2027.
                     </p>
                     <div className="flex flex-wrap gap-1 sm:gap-2 mt-2 sm:mt-3 justify-center lg:justify-start">
-                      {['Frontend', 'Backend', 'Full-Stack', 'Cybersecurity'].map((skill, i) => (
+                      {['Full-Stack Web', 'Software QA', 'Data & AI', 'Cloud'].map((skill, i) => (
                         <motion.span
                           key={skill}
                           initial={{ opacity: 0, scale: 0.8 }}
                           animate={{ opacity: 1, scale: 1 }}
                           transition={{ duration: 0.3, delay: 0.8 + i * 0.1 }}
-                          className="px-2 py-1 sm:px-3 sm:py-1 bg-gradient-to-r from-primary-500/20 to-secondary-500/20 border border-primary-400/30 rounded-card-sm text-xs sm:text-sm md:text-base font-medium text-primary-200 backdrop-blur-sm"
+                          className="px-2 py-1 sm:px-3 sm:py-1 bg-gradient-to-r from-primary-500/20 to-secondary-500/20 border border-primary-400/30 rounded-card-sm text-xs sm:text-sm md:text-base font-medium text-primary-200 backdrop-blur-sm select-none"
                         >
                           {skill}
                         </motion.span>
@@ -456,14 +520,14 @@ function App() {
                     <Skills />
                 </motion.div>
                 <motion.div initial={{ opacity: 0, y: 40 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.7, delay: 1.0, ease: "easeOut" }} className="flex flex-row gap-2 sm:gap-3 mt-2 sm:mt-3 justify-center lg:justify-start">
-                    <a href="https://github.com/nadhil13" target="_blank" rel="noopener noreferrer" aria-label="GitHub Profile" className="group relative flex h-8 w-8 sm:h-10 sm:w-10 items-center justify-center rounded-card-md border border-dark-700 bg-dark-900/80 text-white transition-all duration-300 hover:border-primary-400 hover:bg-dark-800 hover:shadow-glow-primary-md backdrop-blur-sm">
-                        <FaGithub className="h-3 w-3 sm:h-4 sm:w-4 text-dark-400 transition-all duration-300 group-hover:text-primary-300" />
+                    <a href="https://github.com/nadhil13" target="_blank" rel="noopener noreferrer" aria-label="GitHub Profile" className="group relative flex h-10 w-10 items-center justify-center rounded-card-md border border-dark-700 bg-dark-900/80 text-white transition-all duration-300 hover:border-primary-400 hover:bg-dark-800 hover:shadow-glow-primary-md backdrop-blur-sm">
+                        <FaGithub className="h-4 w-4 text-slate-200 transition-all duration-300 group-hover:text-primary-300" />
                     </a>
-                    <a href="https://instagram.com/_ndlasy" target="_blank" rel="noopener noreferrer" aria-label="Instagram Profile" className="group relative flex h-8 w-8 sm:h-10 sm:w-10 items-center justify-center rounded-card-md border border-dark-700 bg-dark-900/80 text-white transition-all duration-300 hover:border-accent-400 hover:bg-dark-800 hover:shadow-glow-accent-md backdrop-blur-sm">
-                        <FaInstagram className="h-3 w-3 sm:h-4 sm:w-4 text-dark-400 transition-all duration-300 group-hover:text-accent-300" />
+                    <a href="https://www.instagram.com/_ndlasy" target="_blank" rel="noopener noreferrer" aria-label="Instagram Profile" className="group relative flex h-10 w-10 items-center justify-center rounded-card-md border border-dark-700 bg-dark-900/80 text-white transition-all duration-300 hover:border-accent-400 hover:bg-dark-800 hover:shadow-glow-accent-md backdrop-blur-sm">
+                        <FaInstagram className="h-4 w-4 text-slate-200 transition-all duration-300 group-hover:text-accent-300" />
                     </a>
-                    <a href="https://linkedin.com/in/muhammad-nadhil-arsy-al-wafi" target="_blank" rel="noopener noreferrer" aria-label="LinkedIn Profile" className="group relative flex h-8 w-8 sm:h-10 sm:w-10 items-center justify-center rounded-card-md border border-dark-700 bg-dark-900/80 text-white transition-all duration-300 hover:border-secondary-400 hover:bg-dark-800 hover:shadow-glow-secondary-md backdrop-blur-sm">
-                        <FaLinkedin className="h-3 w-3 sm:h-4 sm:w-4 text-dark-400 transition-all duration-300 group-hover:text-secondary-300" />
+                    <a href="https://www.linkedin.com/in/muhammadnadhilarsy/" target="_blank" rel="noopener noreferrer" aria-label="LinkedIn Profile" className="group relative flex h-10 w-10 items-center justify-center rounded-card-md border border-dark-700 bg-dark-900/80 text-white transition-all duration-300 hover:border-secondary-400 hover:bg-dark-800 hover:shadow-glow-secondary-md backdrop-blur-sm">
+                        <FaLinkedin className="h-4 w-4 text-slate-200 transition-all duration-300 group-hover:text-secondary-300" />
                     </a>
                 </motion.div>
               </div>
@@ -484,29 +548,30 @@ function App() {
             >
               {/* ... Judul "ABOUT ME" ... */}
               <motion.div initial={{ opacity: 0, y: 50 }} whileInView={{ opacity: 1, y: 0 }} viewport={{ once: true, amount: 0.2 }} transition={{ duration: 0.8, ease: "easeOut" }} className="text-center">
-                    <div className="relative flex w-full flex-col items-center justify-center overflow-hidden mb-8 md:mb-12 lg:mb-16">
-                        <VelocityScroll defaultVelocity={3} numRows={1} className="max-w-full">
-                            <span className="font-moderniz font-black text-xl sm:text-2xl md:text-3xl lg:text-4xl xl:text-5xl leading-tight tracking-wide" style={{ color: "#00ffdc", textShadow: "2px 2px 0 #000754, 4px 4px 0 #4079ff, 0 4px 12px #40ffaa, 0 1px 0 #00ffdc", background: "none", WebkitBackgroundClip: "unset", WebkitTextFillColor: "unset", animation: "none"}}>
+                    <div className="relative flex w-full flex-col items-center justify-center overflow-hidden py-2 mb-8 md:mb-12 lg:mb-16">
+                        <VelocityScroll defaultVelocity={3} numRows={1} className="max-w-full py-1">
+                            <span className="font-moderniz font-black text-xl sm:text-2xl md:text-3xl lg:text-4xl xl:text-5xl leading-[1.3] tracking-wide px-2" style={{ color: "#00ffdc", textShadow: "2px 2px 0 #000754, 4px 4px 0 #4079ff, 0 4px 12px #40ffaa, 0 1px 0 #00ffdc", background: "none", WebkitBackgroundClip: "unset", WebkitTextFillColor: "unset", animation: "none"}}>
                                 ABOUT <span style={{ color: "#fff" }}>ME</span>
                             </span>
                         </VelocityScroll>
                         <div className="pointer-events-none absolute inset-y-0 left-0 w-1/4 bg-gradient-to-r from-[#060010]"></div>
                         <div className="pointer-events-none absolute inset-y-0 right-0 w-1/4 bg-gradient-to-l from-[#060010]"></div>
-                        <VelocityScroll defaultVelocity={-3} numRows={1} className="max-w-full">
-                            <span className="font-moderniz font-bold text-lg sm:text-xl md:text-2xl lg:text-3xl xl:text-4xl leading-tight" style={{ color: "#00ffdc", textShadow: "2px 2px 0 #000754, 4px 4px 0 #4079ff, 0 4px 12px #40ffaa, 0 1px 0 #00ffdc", background: "none", WebkitBackgroundClip: "unset", WebkitTextFillColor: "unset", animation: "none" }}>
+                        <VelocityScroll defaultVelocity={-3} numRows={1} className="max-w-full py-1">
+                            <span className="font-moderniz font-bold text-lg sm:text-xl md:text-2xl lg:text-3xl xl:text-4xl leading-[1.3] px-2" style={{ color: "#00ffdc", textShadow: "2px 2px 0 #000754, 4px 4px 0 #4079ff, 0 4px 12px #40ffaa, 0 1px 0 #00ffdc", background: "none", WebkitBackgroundClip: "unset", WebkitTextFillColor: "unset", animation: "none" }}>
                                 ABOUT <span style={{ color: "#fff" }}>ME</span>
                             </span>
                         </VelocityScroll>
                     </div>
-                    <p className="text-xs sm:text-sm md:text-base lg:text-lg text-primary-200/80 mt-4 font-cascadia px-4 sm:px-1 mb-6 md:mb-8 lg:mb-12 font-medium tracking-wide">
-                        ✧ Passionate about coding and creative technology ✧
+                    <p className="text-xs sm:text-sm md:text-base lg:text-lg text-primary-200 mt-4 font-cascadia px-4 sm:px-1 mb-6 md:mb-8 lg:mb-12 font-medium tracking-wide">
+                        Software Engineering · Quality Assurance · Cloud &amp; Data
                     </p>
                 </motion.div>
 
-              <div className="flex flex-col md:flex-row items-center justify-center">
+              <div data-scroll-reveal="section" className="flex flex-col md:flex-row items-center justify-center">
                 {/* 3. Render Spline secara kondisional */}
                 {is3dEnabled && (
                   <motion.div
+                    data-scroll-parallax="true"
                     initial={{ opacity: 0, scale: 0.8 }}
                     whileInView={{ opacity: 1, scale: 1 }}
                     viewport={{ once: true, amount: 0.3 }}
@@ -544,24 +609,24 @@ function App() {
                     
                     <div className="space-y-4">
                       <p className="text-body-md leading-relaxed font-cascadia text-white">
-                        <span className="font-semibold text-white">Mahasiswa Teknik Informatika</span> di{' '}
-                        <span className="font-medium text-white">Institut Teknologi Perusahaan Listrik Negara Jakarta</span>{' '}
-                        dengan minat besar dalam pengembangan{' '}
-                        <span className="font-semibold text-white">Fullstack Web Developer</span>.
+                        Final-year <span className="font-semibold text-cyan-200">Informatics Engineering</span> student at{' '}
+                        <span className="font-semibold text-white">Institut Teknologi PLN (GPA 3.81/4.00, expected 2027)</span> and{' '}
+                        <span className="font-semibold text-cyan-200">Laboratory Assistant at the Software Architecture &amp; Quality (SAQ) Lab</span> since Aug 2024.
                       </p>
                       
-                      <p className="text-body-sm leading-relaxed font-cascadia text-white">
-                        Saya selalu <span className="font-medium text-white">bersemangat untuk terus belajar</span> dan 
-                        mengembangkan kemampuan dalam menciptakan{' '}
-                        <span className="font-medium text-white">solusi digital yang inovatif</span> untuk 
-                        menghadapi tantangan dunia teknologi modern.
+                      <p className="text-body-sm leading-relaxed font-cascadia text-slate-100">
+                        Experienced as a <span className="font-semibold text-white">Software Development Intern at PRP ITPLN</span> (Sep-Dec 2026, building PERFORMA ITPLN for 22 work units) and an <span className="font-semibold text-white">Intern at PT PLN (Persero) ULP Tabing</span> (Feb 2026, awarded for the Warehouse Material Return Application), alongside structured batch QA on SIPETRI and serving as Google Student Ambassador (Class of 2025).
+                      </p>
+
+                      <p className="text-body-sm leading-relaxed font-cascadia text-emerald-300 font-medium">
+                        Open to software engineering, data/AI, and QA internship opportunities in 2027.
                       </p>
                       
-                      <div className="flex flex-wrap gap-2 pt-2">
-                        {['Problem Solver', 'Creative Thinker', 'Team Player', 'Detail Oriented'].map((trait, i) => (
+                      <div className="flex flex-wrap gap-2 pt-2 justify-center md:justify-start">
+                        {['PRP ITPLN Intern', 'SAQ Lab Assistant', 'PLN ULP Tabing Awardee', 'Google Student Ambassador'].map((trait) => (
                           <span
                             key={trait}
-                            className="px-2 py-1 bg-gradient-to-r from-dark-800/60 to-dark-700/40 border border-primary-400/20 rounded-card-sm text-body-sm font-medium text-white backdrop-blur-sm"
+                            className="px-2.5 py-1 bg-gradient-to-r from-dark-800/70 to-dark-700/50 border border-primary-400/25 rounded-card-sm text-xs sm:text-sm font-medium text-cyan-100 backdrop-blur-sm select-none"
                           >
                             {trait}
                           </span>
@@ -583,8 +648,8 @@ function App() {
                           <p className="text-body-sm font-cascadia italic text-white leading-relaxed">
                             Success follows those who put in the effort.
                           </p>
-                          <footer className="mt-2 text-body-sm text-white font-medium">
-                            — Nadhil Arsy
+                          <footer className="mt-2 text-body-sm text-cyan-200 font-medium">
+                            Nadhil Arsy
                           </footer>
                         </div>
                       </div>
@@ -592,8 +657,8 @@ function App() {
                   </motion.blockquote>
                   <div className="flex flex-row sm:flex-row gap-responsive-sm mt-responsive-md justify-center md:justify-start items-center">
                     <motion.a
-                      href="/certificates/cv.pdf"
-                      download="Nadhil-CV.pdf"
+                      href={siteSettings.resolvedCvUrl || siteSettings.cvUrl || '/certificates/cv.pdf'}
+                      download={siteSettings.cvFileName || 'CV_Muhammad_Nadhil_Arsy_Al-Wafi.pdf'}
                       className="relative overflow-hidden font-semibold border backdrop-blur-sm
                         transition-all duration-300 ease-out
                         focus:outline-none
@@ -651,7 +716,7 @@ function App() {
               </div>
               
               {/* ... Statistik ... */}
-              <motion.div initial={{ opacity: 0, y: 50 }} whileInView={{ opacity: 1, y: 0 }} viewport={{ once: true, amount: 0.2 }} transition={{ duration: 0.8, ease: "easeOut", delay: 0.4 }} className="grid grid-cols-1 md:grid-cols-3 gap-responsive-md max-w-5xl mx-auto mt-responsive-lg px-responsive-sm md:px-0">
+              <motion.div data-scroll-reveal="panel" initial={{ opacity: 0, y: 50 }} whileInView={{ opacity: 1, y: 0 }} viewport={{ once: true, amount: 0.2 }} transition={{ duration: 0.8, ease: "easeOut", delay: 0.4 }} className="grid grid-cols-1 md:grid-cols-3 gap-responsive-md max-w-5xl mx-auto mt-responsive-lg px-responsive-sm md:px-0">
                 {stats.map((stat, index) => (
                   <motion.div 
                     key={index} 
@@ -667,7 +732,7 @@ function App() {
                       y: -8,
                       transition: { duration: 0.3, ease: "easeOut" }
                     }}
-                    className={`group relative p-6 rounded-card-xl bg-gradient-to-br from-dark-900/90 to-dark-950/80 border border-dark-800/60 shadow-card-lg backdrop-blur-sm transition-all duration-500 hover:border-${stat.color}-400/50 hover:shadow-glow-${stat.color}-md cursor-pointer overflow-hidden`}
+                    className={`group relative p-6 rounded-card-xl bg-gradient-to-br from-dark-900/90 to-dark-950/80 border border-dark-800/60 shadow-card-lg backdrop-blur-sm transition-all duration-500 hover:border-${stat.color}-400/50 hover:shadow-glow-${stat.color}-md overflow-hidden`}
                   >
                     {/* Dynamic background glow effect */}
                     <div className={`absolute inset-0 bg-gradient-to-br from-${stat.color}-500/5 to-${stat.color}-600/5 opacity-0 group-hover:opacity-100 transition-opacity duration-500`} />
@@ -711,12 +776,9 @@ function App() {
                         </p>
                       </div>
                       
-                      <div className="flex flex-col items-end justify-between h-full ml-4">
-                        {/* Animated counter with dynamic theming */}
-                        <motion.p 
+                      <div className="flex flex-col items-end justify-start h-full ml-4">
+                        <p 
                           className={`text-display-sm font-black text-white group-hover:text-${stat.color}-300 transition-colors duration-500 font-moderniz tracking-tight leading-none`}
-                          whileHover={{ scale: 1.05 }}
-                          transition={{ duration: 0.3 }}
                           style={{
                             textShadow: `0 0 20px ${stat.color === 'primary' ? 'rgba(0,255,220,0.3)' : 
                                                    stat.color === 'success' ? 'rgba(74,222,128,0.3)' : 
@@ -724,17 +786,7 @@ function App() {
                           }}
                         >
                           <span className="tabular-nums">{stat.value}</span>
-                          <span className="text-heading-sm font-bold text-dark-300 group-hover:text-white/80 ml-1">+</span>
-                        </motion.p>
-                        
-                        {/* Animated arrow */}
-                        <motion.div
-                          className="mt-auto"
-                          whileHover={{ x: 4, y: -4 }}
-                          transition={{ duration: 0.3 }}
-                        >
-                          <FaArrowRight className={`text-dark-600 group-hover:text-${stat.color}-400 transition-all duration-500 text-lg`} />
-                        </motion.div>
+                        </p>
                       </div>
                     </div>
 
@@ -769,9 +821,7 @@ function App() {
 
             {/* BAGIAN PROJECTS */}
             <section id="projects" className="py-responsive-lg md:py-18">
-              <ProjectSection onProjectPreview={openProjectPreview} />
-            
-
+              <ProjectSection onProjectPreview={openProjectPreview} onStatsChange={handleStatsChange} />
             </section>
 
             {/* BAGIAN CONTACT */}
@@ -788,19 +838,7 @@ function App() {
             <Contact />
 
             {/* FOOTER */}
-            <footer className="py-responsive-lg text-center text-dark-400 space-y-3">
-              <div className="text-body-md font-medium tracking-wide">
-                © {new Date().getFullYear()}{' '}
-                <span className="font-semibold text-primary-300">Muhammad Nadhil Arsy Al-Wafi</span>. 
-                All rights reserved.
-              </div>
-              <div className="text-caption-lg font-medium">
-                Built with <span className="text-red-400 font-semibold">♥</span> using{' '}
-                <span className="font-semibold text-secondary-300">React</span>,{' '}
-                <span className="font-semibold text-accent-300">Tailwind CSS</span>, and{' '}
-                <span className="font-semibold text-success-300">Framer Motion</span>.
-              </div>
-            </footer>
+            <Footer />
             </ResponsiveWrapper>
           </main>
 
@@ -810,9 +848,6 @@ function App() {
             isOpen={showProjectPreview}
             onClose={closeProjectPreview}
           />
-          
-          {/* Responsive Debugger (Development Only) */}
-          <ResponsiveDebugger />
           
 
         </div>

@@ -1,6 +1,17 @@
-import React, { createContext, useContext, useState, useEffect } from 'react';
+import React, { createContext, useContext, useState, useEffect, useCallback } from 'react';
+import {
+  onAuthStateChanged,
+  signInWithEmailAndPassword,
+  signOut as firebaseSignOut
+} from 'firebase/auth';
+import { auth } from '../lib/firebase';
+import { logActivity } from '../services/activityService';
 
-const AdminContext = createContext();
+const ADMIN_ALLOWED_EMAIL = 'nadhil564@gmail.com';
+const MAX_ATTEMPTS = 5;
+const LOCKOUT_MS = 10 * 60 * 1000;
+
+const AdminContext = createContext(null);
 
 export const useAdmin = () => {
   const context = useContext(AdminContext);
@@ -10,151 +21,231 @@ export const useAdmin = () => {
   return context;
 };
 
-// Admin credentials (In production, this should be handled by a backend)
-const ADMIN_CREDENTIALS = {
-  username: 'admin',
-  password: 'Anakden00000', // Strong password for admin
-  sessionDuration: 30 * 60 * 1000 // 30 minutes in milliseconds
-};
-
 export const AdminProvider = ({ children }) => {
   const [isAuthenticated, setIsAuthenticated] = useState(false);
+  const [adminUser, setAdminUser] = useState(null);
+  const [authMode, setAuthMode] = useState(null); // 'firebase' | 'server-session' | null
+  const [sessionExpiresAt, setSessionExpiresAt] = useState(null);
   const [isLoading, setIsLoading] = useState(true);
   const [loginAttempts, setLoginAttempts] = useState(0);
   const [lockoutTime, setLockoutTime] = useState(null);
 
-  // Check for existing session on load
+  const checkServerSession = useCallback(async () => {
+    try {
+      const res = await fetch('/api/admin-auth', {
+        method: 'GET',
+        credentials: 'same-origin',
+        cache: 'no-store'
+      });
+      if (!res.ok) return null;
+      const data = await res.json();
+      if (data?.authenticated && data?.email) {
+        return {
+          email: data.email,
+          expiresAt: data.expiresAt || null,
+          authMode: data.authMode || 'server-session'
+        };
+      }
+    } catch {
+      // Endpoint unavailable
+    }
+    return null;
+  }, []);
+
+  // Verify existing Firebase Auth OR HttpOnly server session on mount/refresh
   useEffect(() => {
-    const checkSession = () => {
-      const sessionData = localStorage.getItem('adminSession');
-      if (sessionData) {
-        try {
-          const { timestamp, authenticated } = JSON.parse(sessionData);
-          const now = new Date().getTime();
-          
-          // Check if session is still valid (30 minutes)
-          if (authenticated && (now - timestamp) < ADMIN_CREDENTIALS.sessionDuration) {
-            setIsAuthenticated(true);
-          } else {
-            // Session expired, remove it
-            localStorage.removeItem('adminSession');
-            setIsAuthenticated(false);
-          }
-        } catch (error) {
-          localStorage.removeItem('adminSession');
-          setIsAuthenticated(false);
-        }
+    let mounted = true;
+    let unsubAuth = null;
+
+    const resolveInitialSession = async (fbUser) => {
+      if (!mounted) return;
+      if (fbUser && fbUser.email?.toLowerCase() === ADMIN_ALLOWED_EMAIL) {
+        setIsAuthenticated(true);
+        setAdminUser({ email: fbUser.email, uid: fbUser.uid });
+        setAuthMode('firebase');
+        setSessionExpiresAt(null);
+        setIsLoading(false);
+        return;
+      }
+
+      const serverSession = await checkServerSession();
+      if (!mounted) return;
+      if (serverSession) {
+        setIsAuthenticated(true);
+        setAdminUser({ email: serverSession.email });
+        setAuthMode(serverSession.authMode);
+        setSessionExpiresAt(serverSession.expiresAt);
+      } else {
+        setIsAuthenticated(false);
+        setAdminUser(null);
+        setAuthMode(null);
+        setSessionExpiresAt(null);
       }
       setIsLoading(false);
     };
 
-    checkSession();
-  }, []);
-
-  // Auto logout after session expires
-  useEffect(() => {
-    if (isAuthenticated) {
-      const sessionTimer = setInterval(() => {
-        const sessionData = localStorage.getItem('adminSession');
-        if (sessionData) {
-          const { timestamp } = JSON.parse(sessionData);
-          const now = new Date().getTime();
-          
-          if ((now - timestamp) >= ADMIN_CREDENTIALS.sessionDuration) {
-            logout();
-          }
-        }
-      }, 60000); // Check every minute
-
-      return () => clearInterval(sessionTimer);
-    }
-  }, [isAuthenticated]);
-
-  // Login function
-  const login = async (username, password) => {
-    // Check if account is locked
-    if (lockoutTime && new Date().getTime() < lockoutTime) {
-      const remainingTime = Math.ceil((lockoutTime - new Date().getTime()) / 1000 / 60);
-      throw new Error(`Account terkunci. Coba lagi dalam ${remainingTime} menit.`);
-    }
-
-    // Simulate API delay
-    await new Promise(resolve => setTimeout(resolve, 1000));
-
-    if (username === ADMIN_CREDENTIALS.username && password === ADMIN_CREDENTIALS.password) {
-      // Successful login
-      const sessionData = {
-        authenticated: true,
-        timestamp: new Date().getTime(),
-        username: username
-      };
-      
-      localStorage.setItem('adminSession', JSON.stringify(sessionData));
-      setIsAuthenticated(true);
-      setLoginAttempts(0);
-      setLockoutTime(null);
-      return true;
+    if (auth) {
+      unsubAuth = onAuthStateChanged(auth, (fbUser) => {
+        resolveInitialSession(fbUser);
+      });
     } else {
-      // Failed login
-      const newAttempts = loginAttempts + 1;
-      setLoginAttempts(newAttempts);
+      resolveInitialSession(null);
+    }
 
-      // Lock account after 3 failed attempts for 15 minutes
-      if (newAttempts >= 3) {
-        const lockTime = new Date().getTime() + (15 * 60 * 1000); // 15 minutes
-        setLockoutTime(lockTime);
-        throw new Error('Terlalu banyak percobaan login yang gagal. Account terkunci selama 15 menit.');
+    return () => {
+      mounted = false;
+      if (unsubAuth) unsubAuth();
+    };
+  }, [checkServerSession]);
+
+  // Auto-expire server session cleanly
+  useEffect(() => {
+    if (!isAuthenticated || !sessionExpiresAt) return undefined;
+    const timer = setInterval(() => {
+      if (Date.now() >= sessionExpiresAt) {
+        setIsAuthenticated(false);
+        setAdminUser(null);
+        setAuthMode(null);
+        setSessionExpiresAt(null);
+      }
+    }, 30000);
+    return () => clearInterval(timer);
+  }, [isAuthenticated, sessionExpiresAt]);
+
+  const login = async (emailInput, password) => {
+    if (lockoutTime && Date.now() < lockoutTime) {
+      const mins = Math.ceil((lockoutTime - Date.now()) / 60000);
+      throw new Error(`Account temporarily locked. Try again in ${mins} minute(s).`);
+    }
+
+    const email = String(emailInput || '').trim().toLowerCase();
+    if (!email || !password) {
+      throw new Error('Admin email and password are required.');
+    }
+    if (email !== ADMIN_ALLOWED_EMAIL) {
+      throw new Error('Only the authorized owner account can access Admin.');
+    }
+
+    // 1. Primary path: Firebase Authentication (grants Firestore/Storage write permissions)
+    if (auth) {
+      try {
+        const cred = await signInWithEmailAndPassword(auth, email, password);
+        if (cred.user?.email?.toLowerCase() === ADMIN_ALLOWED_EMAIL) {
+          setIsAuthenticated(true);
+          setAdminUser({ email: cred.user.email, uid: cred.user.uid });
+          setAuthMode('firebase');
+          setSessionExpiresAt(null);
+          setLoginAttempts(0);
+          setLockoutTime(null);
+          await logActivity({
+            type: 'auth',
+            action: 'Admin login',
+            target: cred.user.email,
+            detail: 'Authenticated via Firebase Auth'
+          });
+          return true;
+        }
+      } catch (fbErr) {
+        // If Firebase Auth account is not yet provisioned or server auth is preferred, try server endpoint
+        const code = fbErr?.code || '';
+        if (code === 'auth/too-many-requests') {
+          throw new Error('Too many failed attempts in Firebase Auth. Please wait before trying again.');
+        }
+      }
+    }
+
+    // 2. Server-side verified HttpOnly session (zero password stored in frontend)
+    try {
+      const res = await fetch('/api/admin-auth', {
+        method: 'POST',
+        credentials: 'same-origin',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ email, password })
+      });
+      const data = await res.json();
+      if (res.ok && data?.authenticated) {
+        setIsAuthenticated(true);
+        setAdminUser({ email: data.email });
+        setAuthMode('server-session');
+        setSessionExpiresAt(data.expiresAt || null);
+        setLoginAttempts(0);
+        setLockoutTime(null);
+        await logActivity({
+          type: 'auth',
+          action: 'Admin login',
+          target: data.email,
+          detail: 'Authenticated via HttpOnly server session'
+        });
+        return true;
       }
 
-      throw new Error(`Username atau password salah. Sisa percobaan: ${3 - newAttempts}`);
+      const nextAttempts = loginAttempts + 1;
+      setLoginAttempts(nextAttempts);
+      if (nextAttempts >= MAX_ATTEMPTS) {
+        setLockoutTime(Date.now() + LOCKOUT_MS);
+        throw new Error('Too many failed login attempts. Locked for 10 minutes.');
+      }
+      const fallbackMsg =
+        res.status === 503
+          ? `Invalid email or password. Attempts remaining: ${MAX_ATTEMPTS - nextAttempts}`
+          : data?.error || `Invalid credentials. Attempts remaining: ${MAX_ATTEMPTS - nextAttempts}`;
+      throw new Error(fallbackMsg);
+    } catch (err) {
+      throw new Error(err?.message || 'Unable to verify admin credentials.');
     }
   };
 
-  // Logout function
-  const logout = () => {
-    localStorage.removeItem('adminSession');
+  const logout = async () => {
+    const email = adminUser?.email || ADMIN_ALLOWED_EMAIL;
+    if (auth?.currentUser) {
+      try {
+        await firebaseSignOut(auth);
+      } catch {
+        // Ignore
+      }
+    }
+    try {
+      await fetch('/api/admin-auth', {
+        method: 'DELETE',
+        credentials: 'same-origin'
+      });
+    } catch {
+      // Ignore
+    }
     setIsAuthenticated(false);
+    setAdminUser(null);
+    setAuthMode(null);
+    setSessionExpiresAt(null);
     setLoginAttempts(0);
     setLockoutTime(null);
+    await logActivity({
+      type: 'auth',
+      action: 'Admin logout',
+      target: email
+    });
   };
 
-  // Extend session
-  const extendSession = () => {
-    if (isAuthenticated) {
-      const sessionData = {
-        authenticated: true,
-        timestamp: new Date().getTime(),
-        username: ADMIN_CREDENTIALS.username
-      };
-      localStorage.setItem('adminSession', JSON.stringify(sessionData));
-    }
-  };
-
-  // Get remaining session time
   const getSessionTimeRemaining = () => {
-    const sessionData = localStorage.getItem('adminSession');
-    if (sessionData && isAuthenticated) {
-      const { timestamp } = JSON.parse(sessionData);
-      const elapsed = new Date().getTime() - timestamp;
-      const remaining = ADMIN_CREDENTIALS.sessionDuration - elapsed;
-      return Math.max(0, remaining);
-    }
-    return 0;
-  };
-
-  const value = {
-    isAuthenticated,
-    isLoading,
-    login,
-    logout,
-    extendSession,
-    getSessionTimeRemaining,
-    loginAttempts,
-    lockoutTime
+    if (!isAuthenticated) return 0;
+    if (authMode === 'firebase') return 60;
+    if (!sessionExpiresAt) return 0;
+    return Math.max(0, Math.ceil((sessionExpiresAt - Date.now()) / 60000));
   };
 
   return (
-    <AdminContext.Provider value={value}>
+    <AdminContext.Provider
+      value={{
+        isAuthenticated,
+        isLoading,
+        adminUser,
+        authMode,
+        loginAttempts,
+        lockoutTime,
+        login,
+        logout,
+        getSessionTimeRemaining
+      }}
+    >
       {children}
     </AdminContext.Provider>
   );

@@ -1,0 +1,59 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function isAdmin() {
+      return request.auth != null && request.auth.token.email == 'nadhil564@gmail.com';
+    }
+
+    // Public visitor comments: anyone can read and post; admin moderates, visitors can update likes count only
+    match /comments/{commentId} {
+      allow read: if true;
+      allow create: if request.resource.data.name is string
+                    && request.resource.data.name.size() >= 2
+                    && request.resource.data.name.size() <= 60
+                    && request.resource.data.message is string
+                    && request.resource.data.message.size() >= 3
+                    && request.resource.data.message.size() <= 500;
+      allow update: if isAdmin()
+                    || request.resource.data.diff(resource.data).affectedKeys().hasOnly(['likes']);
+      allow delete: if isAdmin();
+    }
+
+    // Contact form inquiries: anyone can create; only admin can read, update, or delete
+    match /inquiries/{inquiryId} {
+      allow create: if request.resource.data.name is string
+                    && request.resource.data.email is string
+                    && request.resource.data.message is string;
+      allow read, update, delete: if isAdmin();
+    }
+
+    // Public portfolio curation (GitHub project overrides, settings, CV reference, hidden cert meta)
+    match /portfolio_config/{docId} {
+      allow read: if true;
+      allow write: if isAdmin();
+    }
+
+    // Certificates CMS: public reads published entries only; admin manages drafts/published
+    match /portfolio_certificates/{certId} {
+      allow read: if resource.data.status == 'published' || isAdmin();
+      allow write: if isAdmin();
+    }
+
+    // Free-tier Spark file store (compressed project covers, PDF certificates, CV chunks)
+    // Public read-only; ONLY authenticated owner can upload, edit, or delete.
+    match /portfolio_files/{fileId} {
+      allow read: if true;
+      allow write: if isAdmin();
+
+      match /chunks/{chunkId} {
+        allow read: if true;
+        allow write: if isAdmin();
+      }
+    }
+
+    // Activity audit logs: admin only
+    match /portfolio_activity/{activityId} {
+      allow read, write: if isAdmin();
+    }
+  }
+}
