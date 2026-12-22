@@ -1325,22 +1325,29 @@ function ProjectSection({ onStatsChange }) {
                 </div>
               )}
 
-              {/* TAB 3: ICON-TILE TECH STACK WITH NON-OVERLAPPING STICKY USAGE INSPECTOR BAR */}
-              {activeTab === 'Tech Stack' && (
+              {/* TAB 3: ICON-TILE TECH STACK WITH IN-FLOW NON-OVERLAPPING USAGE INSPECTOR */}
+              {activeTab === 'Tech Stack' && (() => {
+                const pinnedInlineCategory =
+                  pinnedTech && activeTechMeta && activeTechMeta.category !== 'Frontend'
+                    ? activeTechMeta.category
+                    : null;
+                const showTopMeta = activeTechMeta && (!pinnedInlineCategory || activeTechMeta.name !== pinnedTech);
+
+                return (
                 <div className="max-w-5xl mx-auto space-y-8 pb-4">
-                  {/* Dedicated sticky usage detail bar: zero overlap with instruction text, headings, or tiles below on desktop & mobile */}
+                  {/* Dedicated in-flow usage inspector: reserved layout space, never overlays Frontend or any category on scroll */}
                   <div
                     id="tech-stack-usage-inspector"
                     role="status"
                     aria-live="polite"
                     onClick={(e) => e.stopPropagation()}
-                    className={`sticky top-[88px] z-30 min-h-[76px] rounded-2xl border px-4 py-3.5 backdrop-blur-md transition-colors duration-200 flex items-center justify-between gap-3 ${
-                      activeTechMeta
-                        ? 'bg-[#070d1f]/95 border-[#00ffdc]/60 shadow-[0_12px_30px_rgba(0,0,0,0.65)]'
+                    className={`relative min-h-[76px] rounded-2xl border px-4 py-3.5 transition-colors duration-200 flex items-center justify-between gap-3 ${
+                      showTopMeta
+                        ? 'bg-[#070d1f] border-[#00ffdc]/60 shadow-[0_10px_28px_rgba(0,0,0,0.45)]'
                         : 'bg-[#080f22]/90 border-white/10'
                     }`}
                   >
-                    {activeTechMeta ? (
+                    {showTopMeta ? (
                       <div className="flex items-start sm:items-center gap-3 min-w-0 flex-1">
                         <div className="w-10 h-10 rounded-xl bg-[#0e1938] border border-cyan-400/35 flex items-center justify-center text-2xl flex-shrink-0">
                           {activeTechMeta.icon}
@@ -1374,33 +1381,78 @@ function ProjectSection({ onStatsChange }) {
                       </div>
                     ) : (
                       <p className="text-xs sm:text-sm font-cascadia text-slate-200 text-center w-full">
-                        Hover, focus, or tap any technology tile below to inspect verified project and credential usage.
+                        {pinnedInlineCategory
+                          ? `Inspecting ${pinnedTech} under ${pinnedInlineCategory} below. Hover or tap another tile to switch.`
+                          : 'Hover, focus, or tap any technology tile below to inspect verified project and credential usage.'}
                       </p>
                     )}
                   </div>
 
-                  {Object.entries(VERIFIED_TECH_STACK).map(([category, techs]) => (
-                    <div key={category} className="relative">
-                      <h3 className="text-xl font-bold text-cyan-300 mb-4 border-b-2 border-slate-800 pb-2">
-                        {category}
-                      </h3>
-                      <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 gap-4 sm:gap-5">
-                        {techs.map((tech, idx) => (
-                          <TechStackTile
-                            key={tech.name}
-                            tech={tech}
-                            index={idx}
-                            isActive={activeTechTooltip === tech.name}
-                            onHover={setHoveredTech}
-                            onPin={handlePinTech}
-                            onKeyboardFocus={setFocusedTech}
-                          />
-                        ))}
+                  {Object.entries(VERIFIED_TECH_STACK).map(([category, techs]) => {
+                    const showInlineCategoryDetail = pinnedInlineCategory === category;
+
+                    return (
+                      <div key={category} className="relative space-y-4">
+                        <h3 className="text-xl font-bold text-cyan-300 border-b-2 border-slate-800 pb-2">
+                          {category}
+                        </h3>
+                        <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 gap-4 sm:gap-5">
+                          {techs.map((tech, idx) => (
+                            <TechStackTile
+                              key={tech.name}
+                              tech={tech}
+                              index={idx}
+                              isActive={activeTechTooltip === tech.name}
+                              onHover={setHoveredTech}
+                              onPin={handlePinTech}
+                              onKeyboardFocus={setFocusedTech}
+                            />
+                          ))}
+                        </div>
+                        {showInlineCategoryDetail && (
+                          <div
+                            data-inline-tech-proof="true"
+                            role="status"
+                            onClick={(e) => e.stopPropagation()}
+                            className="relative rounded-2xl border border-[#00ffdc]/50 bg-[#070d1f] px-4 py-3 flex items-start sm:items-center justify-between gap-3"
+                          >
+                            <div className="flex items-start sm:items-center gap-3 min-w-0 flex-1">
+                              <div className="w-9 h-9 rounded-xl bg-[#0e1938] border border-cyan-400/35 flex items-center justify-center text-xl flex-shrink-0">
+                                {activeTechMeta.icon}
+                              </div>
+                              <div className="min-w-0 flex-1">
+                                <div className="flex flex-wrap items-center gap-2">
+                                  <span className="text-sm font-bold text-white">
+                                    {activeTechMeta.name}
+                                  </span>
+                                  <span className="font-cascadia text-[10px] uppercase tracking-wider px-2 py-0.5 rounded bg-cyan-500/15 border border-cyan-400/35 text-[#00ffdc]">
+                                    {activeTechMeta.category}
+                                  </span>
+                                  <span className="font-cascadia text-[11px] text-cyan-200">
+                                    Used in
+                                  </span>
+                                </div>
+                                <p className="text-xs sm:text-sm text-slate-100 leading-snug mt-0.5 break-words">
+                                  {activeTechMeta.proof}
+                                </p>
+                              </div>
+                            </div>
+                            <button
+                              type="button"
+                              onClick={() => setPinnedTech(null)}
+                              aria-label={`Close ${activeTechMeta.name} usage details`}
+                              className="p-2 min-h-[36px] min-w-[36px] rounded-lg bg-[#101c3a] border border-white/15 text-slate-300 hover:text-white hover:border-[#00ffdc] flex items-center justify-center flex-shrink-0"
+                            >
+                              <FaTimes className="w-3 h-3" />
+                            </button>
+                          </div>
+                        )}
                       </div>
-                    </div>
-                  ))}
+                    );
+                  })}
                 </div>
-              )}
+                );
+              })()}
             </motion.div>
           </AnimatePresence>
         </div>

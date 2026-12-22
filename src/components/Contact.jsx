@@ -18,6 +18,7 @@ import {
   subscribeComments,
   addComment,
   toggleCommentLike,
+  isCommentLikePending,
   getLikedCommentIds
 } from '../services/commentsService';
 import { subscribeSiteSettings, DEFAULT_SITE_SETTINGS } from '../services/settingsService';
@@ -86,7 +87,7 @@ const Contact = () => {
   const [commentsLoading, setCommentsLoading] = useState(true);
   const [visibleCount, setVisibleCount] = useState(COMMENTS_PAGE_SIZE);
   const [likedIds, setLikedIds] = useState(() => getLikedCommentIds());
-  const [likingMap, setLikingMap] = useState({});
+  const [optimisticLikes, setOptimisticLikes] = useState({});
 
   // Leave a Comment form state
   const [commentForm, setCommentForm] = useState({ name: '', message: '', honeypot: '' });
@@ -105,9 +106,16 @@ const Contact = () => {
         setCommentsLoading(false);
       }
     });
+    const handleStorageSync = (e) => {
+      if (!e.key || e.key === 'portfolio_liked_comments_v1') {
+        setLikedIds(getLikedCommentIds());
+      }
+    };
+    window.addEventListener('storage', handleStorageSync);
     return () => {
       unsubSettings();
       unsubComments();
+      window.removeEventListener('storage', handleStorageSync);
     };
   }, []);
 
@@ -152,22 +160,49 @@ const Contact = () => {
     }
   };
 
-  const handleToggleLike = async (comment) => {
-    if (likingMap[comment.id]) return;
-    setLikingMap((prev) => ({ ...prev, [comment.id]: true }));
-    try {
-      const res = await toggleCommentLike(comment.id, comment.likes);
-      setLikedIds((prev) => {
-        const next = new Set(prev);
-        if (res.liked) next.add(comment.id);
-        else next.delete(comment.id);
-        return next;
+  const handleToggleLike = (comment) => {
+    const displayedLikes =
+      typeof optimisticLikes[comment.id] === 'number'
+        ? optimisticLikes[comment.id]
+        : comment.likes;
+
+    const res = toggleCommentLike(comment.id, displayedLikes, {
+      onRollback: ({ liked, likes }) => {
+        setLikedIds((prev) => {
+          const next = new Set(prev);
+          if (liked) next.add(comment.id);
+          else next.delete(comment.id);
+          return next;
+        });
+        setOptimisticLikes((prev) => {
+          const copy = { ...prev };
+          copy[comment.id] = likes;
+          return copy;
+        });
+      }
+    });
+
+    setLikedIds((prev) => {
+      const next = new Set(prev);
+      if (res.liked) next.add(comment.id);
+      else next.delete(comment.id);
+      return next;
+    });
+
+    setOptimisticLikes((prev) => ({
+      ...prev,
+      [comment.id]: res.likes
+    }));
+
+    Promise.resolve(res.syncPromise).finally(() => {
+      if (isCommentLikePending(comment.id)) return;
+      setOptimisticLikes((prev) => {
+        if (!(comment.id in prev)) return prev;
+        const copy = { ...prev };
+        delete copy[comment.id];
+        return copy;
       });
-    } catch {
-      // Revert handled by service
-    } finally {
-      setLikingMap((prev) => ({ ...prev, [comment.id]: false }));
-    }
+    });
   };
 
   const connectCards = [
@@ -462,7 +497,10 @@ const Contact = () => {
                   <AnimatePresence initial={false}>
                     {displayedComments.map((comment) => {
                       const isLiked = likedIds.has(comment.id);
-                      const isBusy = Boolean(likingMap[comment.id]);
+                      const displayedLikes =
+                        typeof optimisticLikes[comment.id] === 'number'
+                          ? optimisticLikes[comment.id]
+                          : comment.likes;
                       return (
                         <motion.article
                           key={comment.id}
@@ -492,7 +530,6 @@ const Contact = () => {
 
                             <button
                               type="button"
-                              disabled={isBusy}
                               onClick={() => handleToggleLike(comment)}
                               aria-pressed={isLiked}
                               aria-label={isLiked ? `Unlike comment by ${comment.name}` : `Like comment by ${comment.name}`}
@@ -507,7 +544,7 @@ const Contact = () => {
                               ) : (
                                 <FaRegHeart className="w-3 h-3" aria-hidden="true" />
                               )}
-                              <span className="tabular-nums">{comment.likes}</span>
+                              <span className="tabular-nums">{displayedLikes}</span>
                             </button>
                           </div>
 

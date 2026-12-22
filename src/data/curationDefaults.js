@@ -1,22 +1,14 @@
-import portoImg from '../assets/images/porto.jpg';
-import perdanaImg from '../assets/images/perdana.jpg';
-import analogImg from '../assets/images/analog.jpg';
-import metnumImg from '../assets/images/metnum.jpg';
-
 export const DEFAULT_PROJECTS_CURATION = {
-  version: 5,
-  updatedAt: '2026-12-22T00:00:00.000Z',
+  version: 6,
+  updatedAt: '2026-12-23T00:00:00.000Z',
+  // Batch 4 owner curation locked: 6 GitHub Web/Apps + SIPETRI (7 Web/Apps) + 2 3D Design visible; rest hidden.
   defaultVisibleRepoKeys: [
     'IKU-KPI',
     'pln-ulp-tabing',
     'GridForecast',
     'sistem-pakar-listrik',
     'bakerystore',
-    'pamantiak-web',
-    'algovision',
-    'metnum',
-    'portodils',
-    'website-perdana'
+    'pamantiak-web'
   ],
   overrides: {
     'IKU-KPI': {
@@ -200,10 +192,11 @@ export const DEFAULT_PROJECTS_CURATION = {
       liveLabel: 'Live'
     },
     algovision: {
-      visible: true,
+      visible: false,
       featured: false,
       order: 7,
       category: 'Web/Apps',
+      coverCode: 'ALGOVIS',
       title: 'AlgoVision',
       subtitle: 'Algorithm Analysis Web App',
       period: '2025',
@@ -217,15 +210,17 @@ export const DEFAULT_PROJECTS_CURATION = {
       tech: ['React', 'TypeScript', 'Vite', 'Recharts'],
       outcomes: ['Published coursework repository on GitHub with interactive visualizations.'],
       metrics: [],
-      image: analogImg,
+      image: '/project-covers/analog.jpg',
+      coverFocalPoint: '50% 45%',
       liveUrl: '',
       hideHomepage: true
     },
     metnum: {
-      visible: true,
+      visible: false,
       featured: false,
       order: 8,
       category: 'Web/Apps',
+      coverCode: 'METNUM',
       title: 'Numerical Methods Web App',
       subtitle: 'Numerical Computation Tool',
       period: '2025',
@@ -239,15 +234,17 @@ export const DEFAULT_PROJECTS_CURATION = {
       tech: ['React', 'TypeScript', 'Vite', 'Recharts'],
       outcomes: ['Published coursework repository on GitHub with charted numerical outputs.'],
       metrics: [],
-      image: metnumImg,
+      image: '/project-covers/metnum.jpg',
+      coverFocalPoint: '50% 45%',
       liveUrl: '',
       hideHomepage: true
     },
     portodils: {
-      visible: true,
+      visible: false,
       featured: false,
       order: 9,
       category: 'Web/Apps',
+      coverCode: 'PORTO-V1',
       title: 'Portfolio v1',
       subtitle: 'Earlier React & Vite 3D Portfolio',
       period: '2025',
@@ -261,15 +258,17 @@ export const DEFAULT_PROJECTS_CURATION = {
       tech: ['React', 'Vite', 'Three.js', 'Spline'],
       outcomes: ['Established the 3D robot and lanyard concepts evolved into this portfolio.'],
       metrics: [],
-      image: portoImg,
+      image: '/project-covers/porto.jpg',
+      coverFocalPoint: '50% 45%',
       liveUrl: '',
       hideHomepage: true
     },
     'website-perdana': {
-      visible: true,
+      visible: false,
       featured: false,
       order: 10,
       category: 'Web/Apps',
+      coverCode: 'FIRST-WEB',
       title: 'First Website',
       subtitle: 'Introductory Static HTML5 & CSS3',
       period: '2024',
@@ -283,7 +282,8 @@ export const DEFAULT_PROJECTS_CURATION = {
       tech: ['HTML5', 'CSS3'],
       outcomes: ['Foundational web repository preserved on GitHub.'],
       metrics: [],
-      image: perdanaImg,
+      image: '/project-covers/perdana.jpg',
+      coverFocalPoint: '50% 45%',
       liveUrl: '',
       hideHomepage: true
     },

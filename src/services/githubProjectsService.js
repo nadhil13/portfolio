@@ -24,6 +24,39 @@ const writeLocalJson = (key, value) => {
   }
 };
 
+const LEGACY_COVER_BY_BASENAME = {
+  'analog.jpg': '/project-covers/analog.jpg',
+  'metnum.jpg': '/project-covers/metnum.jpg',
+  'perdana.jpg': '/project-covers/perdana.jpg',
+  'porto.jpg': '/project-covers/porto.jpg'
+};
+
+const LEGACY_COVER_BY_REPO = {
+  algovision: '/project-covers/analog.jpg',
+  metnum: '/project-covers/metnum.jpg',
+  'website-perdana': '/project-covers/perdana.jpg',
+  portodils: '/project-covers/porto.jpg'
+};
+
+// Heals legacy Vite dev-mode (/src/assets/images/...) or stale hashed (/assets/...-HASH.jpg)
+// cover paths stored in Firestore so hidden or restored projects never show broken 404 covers.
+export function normalizeProjectCoverUrl(url, repoKey = '') {
+  const raw = String(url || '').trim();
+  if (!raw) return '';
+  if (raw.startsWith('blob:')) {
+    return LEGACY_COVER_BY_REPO[repoKey] || '';
+  }
+  if (raw.startsWith('/src/assets/images/')) {
+    const base = raw.split('/').pop()?.toLowerCase() || '';
+    return LEGACY_COVER_BY_BASENAME[base] || LEGACY_COVER_BY_REPO[repoKey] || '';
+  }
+  const hashedMatch = raw.match(/^\/assets\/(analog|metnum|perdana|porto)-[a-zA-Z0-9_-]+\.jpg$/i);
+  if (hashedMatch) {
+    return `/project-covers/${hashedMatch[1].toLowerCase()}.jpg`;
+  }
+  return raw;
+}
+
 export function mergeCurationWithDefaults(remoteOrLocal) {
   if (!remoteOrLocal || typeof remoteOrLocal !== 'object') {
     return DEFAULT_PROJECTS_CURATION;
@@ -31,19 +64,29 @@ export function mergeCurationWithDefaults(remoteOrLocal) {
   const mergedOverrides = { ...DEFAULT_PROJECTS_CURATION.overrides };
   if (remoteOrLocal.overrides && typeof remoteOrLocal.overrides === 'object') {
     Object.entries(remoteOrLocal.overrides).forEach(([repoKey, custom]) => {
-      mergedOverrides[repoKey] = {
+      const nextEntry = {
         ...(mergedOverrides[repoKey] || {}),
         ...custom
       };
+      if (typeof nextEntry.image === 'string') {
+        nextEntry.image = normalizeProjectCoverUrl(nextEntry.image, repoKey);
+      }
+      mergedOverrides[repoKey] = nextEntry;
     });
   }
+  const manualProjects = (
+    Array.isArray(remoteOrLocal.manualProjects)
+      ? remoteOrLocal.manualProjects
+      : DEFAULT_PROJECTS_CURATION.manualProjects
+  ).map((m) => ({
+    ...m,
+    image: normalizeProjectCoverUrl(m.image, m.repoKey)
+  }));
   return {
     ...DEFAULT_PROJECTS_CURATION,
     ...remoteOrLocal,
     overrides: mergedOverrides,
-    manualProjects: Array.isArray(remoteOrLocal.manualProjects)
-      ? remoteOrLocal.manualProjects
-      : DEFAULT_PROJECTS_CURATION.manualProjects
+    manualProjects
   };
 }
 
@@ -148,8 +191,19 @@ export function subscribeProjectsCuration(onUpdate, onFirestoreStatus) {
 }
 
 export async function saveProjectsCuration(nextCuration) {
+  const sanitizedOverrides = {};
+  Object.entries(nextCuration?.overrides || {}).forEach(([repoKey, ov]) => {
+    sanitizedOverrides[repoKey] = {
+      ...ov,
+      ...(typeof ov?.image === 'string'
+        ? { image: normalizeProjectCoverUrl(ov.image, repoKey) }
+        : {})
+    };
+  });
+
   const payload = {
     ...nextCuration,
+    overrides: sanitizedOverrides,
     updatedAt: new Date().toISOString()
   };
 
@@ -237,7 +291,7 @@ export function buildMergedProjects(githubRepos = [], curation = DEFAULT_PROJECT
       metricSummary: ov.metricSummary || '',
       coverCode: ov.coverCode || '',
       coverAccent: ov.coverAccent || '',
-      image: ov.image || '',
+      image: normalizeProjectCoverUrl(ov.image || '', repo.name),
       coverFocalPoint: ov.coverFocalPoint || '50% 50%',
       coverLocalBlobId: ov.coverLocalBlobId || '',
       coverStoragePath: ov.coverStoragePath || '',
@@ -263,13 +317,14 @@ export function buildMergedProjects(githubRepos = [], curation = DEFAULT_PROJECT
   // 2. Fallback for curated overrides if GitHub API was completely unreachable on first load
   if (githubRepos.length === 0) {
     Object.entries(overrides).forEach(([repoKey, ov], idx) => {
-      if (handledKeys.has(repoKey) || ov.visible !== true) return;
+      if (handledKeys.has(repoKey)) return;
+      if (ov.visible !== true && !ov.title) return;
       merged.push({
         id: `fallback-${repoKey}`,
         repoKey,
         isManual: false,
         fromGitHub: false,
-        visible: true,
+        visible: Boolean(ov.visible),
         featured: Boolean(ov.featured),
         order: typeof ov.order === 'number' ? ov.order : 100 + idx,
         category: ov.category || 'Web/Apps',
@@ -286,7 +341,7 @@ export function buildMergedProjects(githubRepos = [], curation = DEFAULT_PROJECT
         metricSummary: ov.metricSummary || '',
         coverCode: ov.coverCode || '',
         coverAccent: ov.coverAccent || '',
-        image: ov.image || '',
+        image: normalizeProjectCoverUrl(ov.image || '', repoKey),
         coverFocalPoint: ov.coverFocalPoint || '50% 50%',
         coverLocalBlobId: ov.coverLocalBlobId || '',
         coverStoragePath: ov.coverStoragePath || '',
@@ -323,7 +378,7 @@ export function buildMergedProjects(githubRepos = [], curation = DEFAULT_PROJECT
       featured: typeof ov.featured === 'boolean' ? ov.featured : Boolean(item.featured),
       order: typeof ov.order === 'number' ? ov.order : typeof item.order === 'number' ? item.order : 50 + idx,
       coverFocalPoint: ov.coverFocalPoint || item.coverFocalPoint || '50% 50%',
-      image: typeof ov.image === 'string' ? ov.image : item.image || ''
+      image: normalizeProjectCoverUrl(typeof ov.image === 'string' ? ov.image : item.image || '', item.repoKey)
     });
   });
 

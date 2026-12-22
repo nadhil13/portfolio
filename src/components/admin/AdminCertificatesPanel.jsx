@@ -50,12 +50,13 @@ const FOCAL_PRESETS = [
 
 const AdminCertificatesPanel = ({
   certificates = [],
+  cloudFiles = [],
   isCloudVerified = false,
   onNotify,
   onRequestConfirm
 }) => {
   const [search, setSearch] = useState('');
-  const [filter, setFilter] = useState('all'); // all | published | draft | missing | local | verified
+  const [filter, setFilter] = useState('all'); // all | published | draft | cloud | static | local | missing | verified
   const [page, setPage] = useState(1);
   const [isDraggingOver, setIsDraggingOver] = useState(false);
   const [uploadQueue, setUploadQueue] = useState([]);
@@ -79,32 +80,122 @@ const AdminCertificatesPanel = ({
     return () => window.removeEventListener('keydown', onKey);
   }, [editingCert]);
 
+  const cloudFileByRef = useMemo(() => {
+    const map = new Map();
+    (cloudFiles || []).forEach((cf) => {
+      if (cf?.ref) map.set(cf.ref, cf);
+      if (cf?.id) map.set(`firestore-file:${cf.id}`, cf);
+    });
+    return map;
+  }, [cloudFiles]);
+
+  const enrichedCertificates = useMemo(() => {
+    return certificates.map((c) => {
+      const cloudMeta =
+        cloudFileByRef.get(c.storagePath) ||
+        cloudFileByRef.get(c.rawPdfRef) ||
+        cloudFileByRef.get(c.rawImageRef) ||
+        null;
+
+      const fallbackFromPath = String(c.rawPdfRef || c.pdfPath || c.rawImageRef || '')
+        .split('?')[0]
+        .split('/')
+        .pop();
+      const resolvedFileName =
+        c.fileName ||
+        cloudMeta?.fileName ||
+        (fallbackFromPath &&
+        !fallbackFromPath.startsWith('data:') &&
+        !fallbackFromPath.startsWith('blob:') &&
+        !fallbackFromPath.startsWith('local-blob:')
+          ? fallbackFromPath.replace(/^firestore-file:/, '')
+          : '');
+      const resolvedFolder = cloudMeta?.folder || c.folder || 'certificates';
+
+      const storageType = c.missingFile
+        ? 'missing'
+        : c.isCloudPersisted
+          ? 'cloud'
+          : c.isLocalOnly
+            ? 'local'
+            : 'static';
+
+      const storageLabel =
+        storageType === 'missing'
+          ? 'File belum ada'
+          : storageType === 'cloud'
+            ? 'Cloud · Firestore'
+            : storageType === 'local'
+              ? 'Local Only'
+              : 'Static Asset';
+
+      const storageSearchAliases =
+        storageType === 'missing'
+          ? 'file belum ada missing file no file'
+          : storageType === 'cloud'
+            ? 'cloud firestore cloud · firestore firestore spark cloud persisted'
+            : storageType === 'local'
+              ? 'local only local browser pending cloud sync'
+              : 'static asset static public';
+
+      return {
+        ...c,
+        resolvedFileName,
+        resolvedFolder,
+        storageType,
+        storageLabel,
+        searchHaystack: [
+          c.title,
+          c.issuer,
+          c.credentialId,
+          c.category,
+          c.date,
+          c.validUntil,
+          c.status || 'published',
+          storageLabel,
+          storageSearchAliases,
+          resolvedFolder,
+          'folder certificates',
+          resolvedFileName,
+          c.rawPdfRef,
+          c.storagePath
+        ]
+          .filter(Boolean)
+          .join(' ')
+          .toLowerCase()
+      };
+    });
+  }, [certificates, cloudFileByRef]);
+
   const stats = useMemo(() => {
-    const published = certificates.filter((c) => c.status !== 'draft').length;
-    const draft = certificates.filter((c) => c.status === 'draft').length;
-    const missing = certificates.filter((c) => c.missingFile).length;
-    const localOnly = certificates.filter((c) => c.isLocalOnly).length;
-    const cloudPersisted = certificates.filter((c) => c.isCloudPersisted).length;
-    return { published, draft, missing, localOnly, cloudPersisted };
-  }, [certificates]);
+    const published = enrichedCertificates.filter((c) => c.status !== 'draft').length;
+    const draft = enrichedCertificates.filter((c) => c.status === 'draft').length;
+    const missing = enrichedCertificates.filter((c) => c.storageType === 'missing').length;
+    const localOnly = enrichedCertificates.filter((c) => c.storageType === 'local').length;
+    const cloudPersisted = enrichedCertificates.filter((c) => c.storageType === 'cloud').length;
+    const staticAssets = enrichedCertificates.filter((c) => c.storageType === 'static').length;
+    return { published, draft, missing, localOnly, cloudPersisted, staticAssets };
+  }, [enrichedCertificates]);
 
   const filtered = useMemo(() => {
-    const q = search.trim().toLowerCase();
-    return certificates.filter((c) => {
+    const tokens = search
+      .trim()
+      .toLowerCase()
+      .split(/\s+/)
+      .filter(Boolean);
+
+    return enrichedCertificates.filter((c) => {
       if (filter === 'published' && c.status === 'draft') return false;
       if (filter === 'draft' && c.status !== 'draft') return false;
-      if (filter === 'missing' && !c.missingFile) return false;
-      if (filter === 'local' && !c.isLocalOnly) return false;
+      if (filter === 'cloud' && c.storageType !== 'cloud') return false;
+      if (filter === 'static' && c.storageType !== 'static') return false;
+      if (filter === 'missing' && c.storageType !== 'missing') return false;
+      if (filter === 'local' && c.storageType !== 'local') return false;
       if (filter === 'verified' && !c.verifyUrl) return false;
-      if (!q) return true;
-      return (
-        String(c.title).toLowerCase().includes(q) ||
-        String(c.issuer).toLowerCase().includes(q) ||
-        String(c.credentialId || '').toLowerCase().includes(q) ||
-        String(c.category || '').toLowerCase().includes(q)
-      );
+      if (tokens.length === 0) return true;
+      return tokens.every((tok) => c.searchHaystack.includes(tok));
     });
-  }, [certificates, search, filter]);
+  }, [enrichedCertificates, search, filter]);
 
   const totalPages = Math.max(1, Math.ceil(filtered.length / PAGE_SIZE));
   const paged = filtered.slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE);
@@ -778,7 +869,7 @@ const AdminCertificatesPanel = ({
               setSearch(e.target.value);
               setPage(1);
             }}
-            placeholder="Search certificate title, issuer, credential ID, or category..."
+            placeholder="Search title, issuer, ID, Cloud Firestore, Static Asset, Local Only, folder, or filename..."
             aria-label="Search certificates"
             className="w-full pl-9 pr-3 py-2.5 rounded-xl bg-[#0b1124] border border-white/15 text-xs sm:text-sm text-white placeholder-slate-400 focus:outline-none focus:border-[#00ffdc]"
           />
@@ -796,10 +887,10 @@ const AdminCertificatesPanel = ({
           <option value="all">All Certificates ({certificates.length})</option>
           <option value="published">Published ({stats.published})</option>
           <option value="draft">Draft ({stats.draft})</option>
+          <option value="cloud">Cloud · Firestore ({stats.cloudPersisted})</option>
+          <option value="static">Static Asset ({stats.staticAssets})</option>
+          <option value="local">Local Only ({stats.localOnly})</option>
           <option value="missing">File belum ada / Missing file ({stats.missing})</option>
-          {stats.localOnly > 0 && (
-            <option value="local">Local Only / Pending Cloud Sync ({stats.localOnly})</option>
-          )}
           <option value="verified">With Verified URL</option>
         </select>
       </div>
@@ -819,7 +910,14 @@ const AdminCertificatesPanel = ({
               </tr>
             </thead>
             <tbody className="divide-y divide-white/10">
-              {paged.map((cert) => {
+              {paged.length === 0 ? (
+                <tr>
+                  <td colSpan={6} className="py-8 px-4 text-center font-cascadia text-xs text-slate-400">
+                    No certificates match the current search or filter ({search ? `"${search}"` : filter}).
+                  </td>
+                </tr>
+              ) : (
+                paged.map((cert) => {
                 const idx = certificates.findIndex((c) => c.id === cert.id);
                 return (
                   <tr
@@ -952,6 +1050,15 @@ const AdminCertificatesPanel = ({
                             Static Asset
                           </span>
                         )}
+
+                        {cert.resolvedFileName && (
+                          <span
+                            className="font-cascadia text-[10px] text-slate-400 truncate max-w-[165px]"
+                            title={`${cert.resolvedFolder}/${cert.resolvedFileName}`}
+                          >
+                            {cert.resolvedFolder}/{cert.resolvedFileName}
+                          </span>
+                        )}
                       </div>
                     </td>
 
@@ -980,7 +1087,8 @@ const AdminCertificatesPanel = ({
                     </td>
                   </tr>
                 );
-              })}
+              })
+              )}
             </tbody>
           </table>
         </div>

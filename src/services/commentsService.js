@@ -312,32 +312,109 @@ export async function addComment({ name, message, honeypot = '' }) {
   };
 }
 
-// Single-visitor Like toggle (1 like per visitor per comment, undoable, anti-spam)
-export async function toggleCommentLike(commentId, currentLikes = 0) {
+// Per-comment serialized anti-spam write queue so rapid or back-to-back
+// Like <-> Unlike clicks in the same session toggle immediately without
+// freezing the button, never spam > +1 per visitor, and sync cleanly to Firestore.
+const likeSyncQueue = new Map();
+
+function flushLikeQueue(commentId) {
+  const entry = likeSyncQueue.get(commentId);
+  if (!entry || entry.inFlight) return entry?.flushPromise || Promise.resolve();
+
+  entry.inFlight = true;
+  entry.flushPromise = (async () => {
+    try {
+      // Short coalesce window prevents rapid spam clicks from flooding Firestore
+      await new Promise((r) => setTimeout(r, 120));
+
+      while (true) {
+        const current = likeSyncQueue.get(commentId);
+        if (!current) break;
+        if (current.desiredLiked === current.serverLiked) break;
+
+        const targetLiked = current.desiredLiked;
+        const delta = (targetLiked ? 1 : 0) - (current.serverLiked ? 1 : 0);
+        const targetLikes = Math.max(0, current.baseServerLikes + delta);
+
+        if (db) {
+          await updateDoc(doc(db, COLLECTION_NAME, commentId), { likes: targetLikes });
+        }
+
+        current.serverLiked = targetLiked;
+        current.baseServerLikes = targetLikes;
+      }
+    } catch (err) {
+      const failed = likeSyncQueue.get(commentId);
+      if (failed) {
+        const revertedSet = getLikedCommentIds();
+        if (failed.serverLiked) revertedSet.add(commentId);
+        else revertedSet.delete(commentId);
+        saveLikedCommentIds(revertedSet);
+        failed.onRollback?.({
+          liked: failed.serverLiked,
+          likes: failed.baseServerLikes,
+          error: err
+        });
+      }
+    } finally {
+      const done = likeSyncQueue.get(commentId);
+      if (done) {
+        done.inFlight = false;
+        if (done.desiredLiked === done.serverLiked) {
+          likeSyncQueue.delete(commentId);
+        } else {
+          // Another click arrived right as the write finished; flush the new target
+          flushLikeQueue(commentId);
+        }
+      }
+    }
+  })();
+
+  return entry.flushPromise;
+}
+
+export function isCommentLikePending(commentId) {
+  return likeSyncQueue.has(commentId);
+}
+
+// Single-visitor Like toggle (1 like per visitor per comment, instant undo in same session, anti-spam)
+export function toggleCommentLike(commentId, currentLikes = 0, { onRollback } = {}) {
   const likedSet = getLikedCommentIds();
   const wasLiked = likedSet.has(commentId);
-  const nextLikes = wasLiked ? Math.max(0, Number(currentLikes) - 1) : Number(currentLikes) + 1;
+  const nextLiked = !wasLiked;
 
-  if (wasLiked) {
-    likedSet.delete(commentId);
-  } else {
+  if (nextLiked) {
     likedSet.add(commentId);
+  } else {
+    likedSet.delete(commentId);
   }
   saveLikedCommentIds(likedSet);
 
-  if (db) {
-    try {
-      await updateDoc(doc(db, COLLECTION_NAME, commentId), { likes: nextLikes });
-    } catch (err) {
-      // Revert local liked toggle if server update failed
-      if (wasLiked) likedSet.add(commentId);
-      else likedSet.delete(commentId);
-      saveLikedCommentIds(likedSet);
-      throw err;
-    }
+  let entry = likeSyncQueue.get(commentId);
+  if (!entry) {
+    entry = {
+      serverLiked: wasLiked,
+      desiredLiked: nextLiked,
+      baseServerLikes: Math.max(0, Number(currentLikes || 0)),
+      inFlight: false,
+      flushPromise: null,
+      onRollback
+    };
+    likeSyncQueue.set(commentId, entry);
+  } else {
+    entry.desiredLiked = nextLiked;
+    if (onRollback) entry.onRollback = onRollback;
   }
 
-  return { liked: !wasLiked, likes: nextLikes };
+  const netDelta = (entry.desiredLiked ? 1 : 0) - (entry.serverLiked ? 1 : 0);
+  const optimisticLikes = Math.max(0, entry.baseServerLikes + netDelta);
+  const syncPromise = flushLikeQueue(commentId);
+
+  return {
+    liked: nextLiked,
+    likes: optimisticLikes,
+    syncPromise
+  };
 }
 
 export async function moderateComment(commentId, { hidden, status, deleted = false, moderationNote = '' }) {

@@ -152,17 +152,38 @@ const AdminMediaPanel = ({
   );
 
   const filtered = useMemo(() => {
-    const q = search.trim().toLowerCase();
+    const tokens = search
+      .trim()
+      .toLowerCase()
+      .split(/\s+/)
+      .filter(Boolean);
     return items.filter((item) => {
       if (activeFolder !== 'all' && item.folder !== activeFolder) return false;
       if (refFilter !== 'all' && item.referenceState !== refFilter) return false;
-      if (!q) return true;
-      return (
-        String(item.name).toLowerCase().includes(q) ||
-        String(item.fileName || '').toLowerCase().includes(q) ||
-        String(item.usedIn).toLowerCase().includes(q) ||
-        String(item.fileHash || '').toLowerCase().includes(q)
-      );
+      if (tokens.length === 0) return true;
+      const originLabel =
+        item.storageOrigin === 'cloud'
+          ? 'cloud firestore spark'
+          : item.storageOrigin === 'local'
+            ? 'local only browser'
+            : 'static asset public';
+      const folderLabel =
+        MEDIA_FOLDERS.find((f) => f.id === item.folder)?.label || item.folder || '';
+      const haystack = [
+        item.name,
+        item.fileName,
+        item.usedIn,
+        item.fileHash,
+        item.folder,
+        folderLabel,
+        item.referenceState,
+        item.storageOrigin,
+        originLabel
+      ]
+        .filter(Boolean)
+        .join(' ')
+        .toLowerCase();
+      return tokens.every((tok) => haystack.includes(tok));
     });
   }, [items, activeFolder, refFilter, search]);
 

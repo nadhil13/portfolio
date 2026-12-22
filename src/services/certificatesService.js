@@ -129,6 +129,44 @@ function broadcastCertificates() {
   }
 }
 
+function decorateCertificatesSync(list) {
+  return list.map((cert) => {
+    const rawPdfRef = cert.pdfPath || '';
+    const rawImageRef = cert.image || '';
+    const isCloudPersisted =
+      String(rawPdfRef).startsWith('firestore-file:') ||
+      String(rawImageRef).startsWith('firestore-file:') ||
+      String(cert.storagePath || '').startsWith('firestore-file:');
+    const isLocalOnly =
+      !isCloudPersisted &&
+      (String(rawPdfRef).startsWith('local-blob:') ||
+        String(rawImageRef).startsWith('local-blob:') ||
+        Boolean(cert.localFileBlobId));
+
+    const safeImage =
+      String(rawImageRef).startsWith('firestore-file:') ||
+      String(rawImageRef).startsWith('local-blob:')
+        ? ''
+        : rawImageRef;
+    const safePdf =
+      String(rawPdfRef).startsWith('firestore-file:') ||
+      String(rawPdfRef).startsWith('local-blob:')
+        ? ''
+        : rawPdfRef;
+
+    return {
+      ...cert,
+      rawPdfRef,
+      rawImageRef,
+      image: safeImage,
+      pdfPath: safePdf,
+      isCloudPersisted,
+      isLocalOnly,
+      missingFile: !rawPdfRef && !rawImageRef && !cert.localFileBlobId
+    };
+  });
+}
+
 async function hydrateLocalBlobs(list) {
   return Promise.all(
     list.map(async (cert) => {
@@ -177,7 +215,7 @@ async function hydrateLocalBlobs(list) {
         pdfPath: resolvedPdf,
         isCloudPersisted,
         isLocalOnly,
-        missingFile: !resolvedPdf && !resolvedImage
+        missingFile: !resolvedPdf && !resolvedImage && !rawPdfRef && !rawImageRef
       };
     })
   );
@@ -185,20 +223,24 @@ async function hydrateLocalBlobs(list) {
 
 export function subscribeCertificates({ includeDrafts = false, onUpdate }) {
   let active = true;
+  let emitSeq = 0;
   let localItems = readLocalCertificates();
   let remoteItems = [];
   let remoteHiddenIds = new Set();
 
   const emit = async () => {
     if (!active) return;
+    const seq = ++emitSeq;
     const defaults = getDefaultSeededCertificates();
     // Remote Firestore entries take precedence over local cache so cloud persistence is authoritative
     const merged = mergeCertificateLists(defaults, localItems, remoteItems).filter(
       (c) => includeDrafts || !remoteHiddenIds.has(c.id)
     );
     const filtered = includeDrafts ? merged : merged.filter((c) => c.status !== 'draft');
+    // Immediately emit cloud/static/missing statuses & inline thumbnails before downloading multi-MB PDFs
+    onUpdate(decorateCertificatesSync(filtered));
     const hydrated = await hydrateLocalBlobs(filtered);
-    if (active) onUpdate(hydrated);
+    if (active && seq === emitSeq) onUpdate(hydrated);
   };
 
   emit();
@@ -218,6 +260,7 @@ export function subscribeCertificates({ includeDrafts = false, onUpdate }) {
   }
 
   let unsubFirestore = null;
+  let unsubPublishedFallback = null;
   let unsubMeta = null;
   if (db) {
     try {
@@ -233,7 +276,25 @@ export function subscribeCertificates({ includeDrafts = false, onUpdate }) {
           emit();
         },
         () => {
-          // Fallback to local CMS list if unauthenticated/offline
+          // If an Admin server-session view lacks a Firebase Auth token, fall back to
+          // read-only published cloud certificates so Cloud Firestore status & files stay visible.
+          if (includeDrafts && !unsubPublishedFallback) {
+            try {
+              const pubQ = query(collection(db, COLLECTION_NAME), where('status', '==', 'published'));
+              unsubPublishedFallback = onSnapshot(
+                pubQ,
+                (snap) => {
+                  remoteItems = snap.docs.map((d) => ({ id: d.id, ...d.data() }));
+                  emit();
+                },
+                () => {
+                  // Ignore if offline
+                }
+              );
+            } catch {
+              // Ignore
+            }
+          }
         }
       );
 
@@ -262,6 +323,7 @@ export function subscribeCertificates({ includeDrafts = false, onUpdate }) {
     }
     if (channel) channel.close();
     if (unsubFirestore) unsubFirestore();
+    if (unsubPublishedFallback) unsubPublishedFallback();
     if (unsubMeta) unsubMeta();
   };
 }

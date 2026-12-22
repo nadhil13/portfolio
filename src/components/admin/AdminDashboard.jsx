@@ -1397,6 +1397,7 @@ const AdminDashboard = ({ onExitToPublic }) => {
           {activeTab === 'certificates' && (
             <AdminCertificatesPanel
               certificates={certificates}
+              cloudFiles={cloudFiles}
               isCloudVerified={isCloudVerified}
               onNotify={notify}
               onRequestConfirm={setConfirmState}

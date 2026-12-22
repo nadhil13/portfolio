@@ -68,6 +68,7 @@ const AdminProjectsPanel = ({
   const [coverUploading, setCoverUploading] = useState(false);
   const [coverProgress, setCoverProgress] = useState(0);
   const [resolvedCovers, setResolvedCovers] = useState({});
+  const [brokenCoverKeys, setBrokenCoverKeys] = useState({});
   const [saving, setSaving] = useState(false);
 
   const PAGE_SIZE = 10;
@@ -454,16 +455,26 @@ const AdminProjectsPanel = ({
                     </td>
 
                     <td className="py-3 px-3">
-                      <div className="w-24 aspect-[16/10] rounded-lg overflow-hidden bg-[#070d1f] border border-white/10 flex items-center justify-center">
-                        {previewSrc ? (
+                      <div className="w-24 aspect-[16/10] rounded-lg overflow-hidden bg-[#070d1f] border border-white/10 flex items-center justify-center relative">
+                        {previewSrc && !brokenCoverKeys[proj.repoKey] ? (
                           <img
                             src={previewSrc}
                             alt={proj.title}
                             style={{ objectPosition: proj.coverFocalPoint || '50% 50%' }}
+                            onError={() =>
+                              setBrokenCoverKeys((prev) => ({ ...prev, [proj.repoKey]: true }))
+                            }
                             className="w-full h-full object-cover"
                           />
                         ) : (
-                          <FaImage className="text-slate-500 text-sm" aria-hidden="true" />
+                          <div className="w-full h-full flex flex-col items-center justify-center bg-[radial-gradient(circle_at_top,#122449,#070d1f)] px-1 text-center">
+                            <span className="font-cascadia text-[9px] font-bold uppercase tracking-wider text-[#00ffdc] truncate max-w-full">
+                              {proj.coverCode || proj.language || 'REPO'}
+                            </span>
+                            <span className="font-cascadia text-[8px] text-slate-400">
+                              Auto Cover
+                            </span>
+                          </div>
                         )}
                       </div>
                     </td>
