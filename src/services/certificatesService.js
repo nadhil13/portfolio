@@ -27,7 +27,7 @@ import {
 import { logActivity } from './activityService';
 
 const COLLECTION_NAME = 'portfolio_certificates';
-const STORAGE_KEY = 'portfolio_certificates_cms_v4';
+const STORAGE_KEY = 'portfolio_certificates_cms_v5';
 const EVENT_NAME = 'portfolio-certificates-updated';
 const CHANNEL_NAME = 'portfolio-certificates-channel';
 

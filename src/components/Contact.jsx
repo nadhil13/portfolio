@@ -204,7 +204,7 @@ const Contact = () => {
   const displayedComments = comments.slice(0, visibleCount);
 
   return (
-    <section id="contact" className="relative py-16 sm:py-20 px-4 sm:px-6 lg:px-8">
+    <section id="get-in-touch" className="relative py-16 sm:py-20 px-4 sm:px-6 lg:px-8 scroll-mt-24">
       <div className="max-w-7xl mx-auto space-y-12">
         {/* Heading */}
         <div data-scroll-reveal="section" className="text-center max-w-3xl mx-auto space-y-3">

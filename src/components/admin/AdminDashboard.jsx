@@ -49,6 +49,7 @@ import {
 } from '../../services/inquiriesService';
 import {
   subscribeComments,
+  getCachedComments,
   moderateComment
 } from '../../services/commentsService';
 import { subscribeActivity } from '../../services/activityService';
@@ -110,7 +111,11 @@ const AdminDashboard = ({ onExitToPublic }) => {
   const [syncMeta, setSyncMeta] = useState({ loading: false, lastSyncedAt: null, stale: false });
   const [certificates, setCertificates] = useState([]);
   const [inquiries, setInquiries] = useState([]);
-  const [comments, setComments] = useState([]);
+  const [comments, setComments] = useState(() => getCachedComments({ includeHidden: true }) || []);
+  const [commentsLoaded, setCommentsLoaded] = useState(() => {
+    const cached = getCachedComments({ includeHidden: true });
+    return Array.isArray(cached) && cached.length > 0;
+  });
   const [activity, setActivity] = useState([]);
   const [settings, setSettings] = useState(DEFAULT_SITE_SETTINGS);
 
@@ -198,7 +203,16 @@ const AdminDashboard = ({ onExitToPublic }) => {
       subscribeProjectsCuration(setCuration),
       subscribeCertificates({ includeDrafts: true, onUpdate: setCertificates }),
       subscribeInquiries(setInquiries),
-      subscribeComments({ includeHidden: true, onUpdate: setComments }),
+      subscribeComments({
+        includeHidden: true,
+        onUpdate: (list) => {
+          setComments(list);
+          setCommentsLoaded(true);
+        },
+        onError: () => {
+          setCommentsLoaded(true);
+        }
+      }),
       subscribeActivity(setActivity),
       subscribeSiteSettings((next) => {
         setSettings(next);
@@ -228,11 +242,36 @@ const AdminDashboard = ({ onExitToPublic }) => {
     [githubRepos, curation]
   );
 
-  // Overview real counts
+  // Detect exact duplicate comments (normalized name + message) purely for safe owner review (never auto-deleted)
+  const duplicateCommentMap = useMemo(() => {
+    const counts = new Map();
+    const keyById = new Map();
+    comments.forEach((c) => {
+      const key = `${String(c.name || '').trim().toLowerCase()}::${String(c.message || '')
+        .trim()
+        .replace(/\s+/g, ' ')
+        .toLowerCase()}`;
+      keyById.set(c.id, key);
+      counts.set(key, (counts.get(key) || 0) + 1);
+    });
+    const dupMap = new Map();
+    comments.forEach((c) => {
+      const key = keyById.get(c.id);
+      const count = counts.get(key) || 0;
+      if (count > 1) {
+        dupMap.set(c.id, count);
+      }
+    });
+    return dupMap;
+  }, [comments]);
+
+  // Overview real counts aligned 1-to-1 with public portfolio metrics
   const overviewStats = useMemo(() => {
     const unreadInquiries = inquiries.filter((i) => !i.archived && i.status === 'unread').length;
     const pendingOrHiddenComments = comments.filter((c) => c.hidden || c.status === 'pending').length;
     const approvedComments = comments.filter((c) => !c.hidden && c.status !== 'pending').length;
+    const webAppsProjects = mergedProjects.filter((p) => p.visible && p.category === 'Web/Apps').length;
+    const design3dProjects = mergedProjects.filter((p) => p.visible && p.category === '3D Design').length;
     const visibleProjects = mergedProjects.filter((p) => p.visible).length;
     const publishedCerts = certificates.filter((c) => c.status !== 'draft').length;
     const draftCerts = certificates.filter((c) => c.status === 'draft').length;
@@ -242,13 +281,23 @@ const AdminDashboard = ({ onExitToPublic }) => {
       totalInquiries: inquiries.length,
       pendingOrHiddenComments,
       approvedComments,
+      duplicateCommentsCount: duplicateCommentMap.size,
+      webAppsProjects,
+      design3dProjects,
       visibleProjects,
       totalRepos: githubRepos.length,
       publishedCerts,
       draftCerts,
       missingCertFiles
     };
-  }, [inquiries, comments, mergedProjects, githubRepos, certificates]);
+  }, [inquiries, comments, duplicateCommentMap, mergedProjects, githubRepos, certificates]);
+
+  const isCloudVerified = authMode === 'firebase' && Boolean(adminUser?.emailVerified);
+  const cloudSyncLabel = isCloudVerified
+    ? 'Cloud Sync: Live'
+    : authMode === 'firebase'
+      ? 'Email Unverified'
+      : 'Local Sync Mode';
 
   // Inbox filtered list
   const filteredInquiries = useMemo(() => {
@@ -280,13 +329,14 @@ const AdminDashboard = ({ onExitToPublic }) => {
       if (commentFilter === 'approved' && (c.hidden || c.status === 'pending')) return false;
       if (commentFilter === 'pending' && c.status !== 'pending') return false;
       if (commentFilter === 'hidden' && !c.hidden) return false;
+      if (commentFilter === 'duplicates' && !duplicateCommentMap.has(c.id)) return false;
       if (!q) return true;
       return (
         String(c.name).toLowerCase().includes(q) ||
         String(c.message).toLowerCase().includes(q)
       );
     });
-  }, [comments, commentSearch, commentFilter]);
+  }, [comments, commentSearch, commentFilter, duplicateCommentMap]);
 
   const filteredActivity = useMemo(() => {
     if (activityFilter === 'all') return activity;
@@ -352,10 +402,19 @@ const AdminDashboard = ({ onExitToPublic }) => {
     return hits;
   }, [paletteQuery, mergedProjects, certificates, inquiries]);
 
-  // Bulk comment moderation
+  // Safe bulk comment moderation with confirmation dialogs + undo rollback
   const handleBulkCommentAction = async (mode) => {
     const ids = Array.from(selectedCommentIds);
     if (ids.length === 0) return;
+
+    const snapshots = comments
+      .filter((c) => selectedCommentIds.has(c.id))
+      .map((c) => ({
+        id: c.id,
+        hidden: c.hidden,
+        status: c.status,
+        moderationNote: c.moderationNote || ''
+      }));
 
     const run = async () => {
       for (const id of ids) {
@@ -371,22 +430,33 @@ const AdminDashboard = ({ onExitToPublic }) => {
       notify({
         type: 'success',
         text: `Applied "${mode}" to ${ids.length} comment(s).`,
-        ...(mode === 'delete'
-          ? {
-              undo: async () => {
-                for (const id of ids) {
-                  await moderateComment(id, { hidden: false, status: 'approved', deleted: false });
-                }
-              }
-            }
-          : {})
+        undo: async () => {
+          for (const snap of snapshots) {
+            await moderateComment(snap.id, {
+              hidden: snap.hidden,
+              status: snap.status,
+              deleted: false,
+              moderationNote: snap.moderationNote
+            });
+          }
+        }
       });
     };
 
     if (mode === 'delete') {
       setConfirmState({
         title: 'Delete Selected Comments',
-        message: `Remove ${ids.length} selected comment(s) from public view?`,
+        message: `Remove ${ids.length} selected comment(s) from public view? You can restore them immediately via Undo.`,
+        confirmLabel: 'Confirm Delete',
+        tone: 'danger',
+        onConfirm: run
+      });
+    } else if (mode === 'hide') {
+      setConfirmState({
+        title: 'Hide Selected Comments',
+        message: `Hide ${ids.length} selected comment(s) from public visitors? They remain recoverable in Hidden filter or Undo.`,
+        confirmLabel: 'Confirm Hide',
+        tone: 'warning',
         onConfirm: run
       });
     } else {
@@ -579,22 +649,22 @@ const AdminDashboard = ({ onExitToPublic }) => {
             </span>
             <span
               className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-[#0b1124] border ${
-                authMode === 'firebase'
+                isCloudVerified
                   ? 'border-emerald-400/35 text-emerald-300'
                   : 'border-amber-400/35 text-amber-200'
               }`}
               title={
-                authMode === 'firebase'
-                  ? 'Edits & uploads sync globally via Firebase Firestore & Storage.'
-                  : 'Local server session active. Enable Firebase Auth + rules for global cross-device sync.'
+                isCloudVerified
+                  ? 'Verified owner session active. Edits and uploads sync globally via Firestore.'
+                  : 'Verified nadhil564@gmail.com Firebase Auth session is required for global cloud Firestore sync.'
               }
             >
               <span
                 className={`w-1.5 h-1.5 rounded-full ${
-                  authMode === 'firebase' ? 'bg-emerald-400' : 'bg-amber-400'
+                  isCloudVerified ? 'bg-emerald-400' : 'bg-amber-400'
                 }`}
               />
-              <span>{authMode === 'firebase' ? 'Cloud Sync: Live' : 'Local Sync Mode'}</span>
+              <span>{cloudSyncLabel}</span>
             </span>
             <button
               type="button"
@@ -619,9 +689,9 @@ const AdminDashboard = ({ onExitToPublic }) => {
                 <h1 className="text-2xl font-bold text-white mt-0.5">Portfolio Operations Overview</h1>
               </div>
 
-              {authMode !== 'firebase' && (
+              {!isCloudVerified && (
                 <div className="rounded-2xl bg-amber-500/10 border border-amber-400/35 p-4 text-xs text-amber-100 leading-relaxed">
-                  <strong className="text-amber-300">Local Sync Mode active:</strong> You are signed in via local server session. Changes are previewed on this browser only. For <strong>100% free global cloud sync (Spark plan, no credit card / no Firebase Storage needed)</strong>, enable Firebase Auth (Email/Password for <code>nadhil564@gmail.com</code>) and publish <code>firestore.rules</code>, then sign in with your Firebase password.
+                  <strong className="text-amber-300">{cloudSyncLabel}:</strong> Firestore rules require a verified <code>nadhil564@gmail.com</code> Email &amp; Password Firebase Auth session for global cloud writes on Firebase Spark free tier.
                 </div>
               )}
 
@@ -631,24 +701,30 @@ const AdminDashboard = ({ onExitToPublic }) => {
                     label: 'Unread Inquiries',
                     value: overviewStats.unreadInquiries,
                     sub: `${overviewStats.totalInquiries} total in Inbox`,
+                    loading: false,
                     tab: 'inbox'
                   },
                   {
-                    label: 'Comments Moderation',
-                    value: overviewStats.pendingOrHiddenComments,
-                    sub: `${overviewStats.approvedComments} public approved`,
+                    label: 'Public Comments',
+                    value: overviewStats.approvedComments,
+                    sub: commentsLoaded
+                      ? `${overviewStats.pendingOrHiddenComments} pending/hidden · ${overviewStats.duplicateCommentsCount} duplicate${overviewStats.duplicateCommentsCount === 1 ? '' : 's'}`
+                      : 'Syncing live Firestore comments...',
+                    loading: !commentsLoaded,
                     tab: 'comments'
                   },
                   {
-                    label: 'Visible Projects',
-                    value: overviewStats.visibleProjects,
-                    sub: `${overviewStats.totalRepos} GitHub repos synced`,
+                    label: 'Curated Projects',
+                    value: overviewStats.webAppsProjects,
+                    sub: `+ ${overviewStats.design3dProjects} 3D Design (${overviewStats.visibleProjects} visible) · ${overviewStats.totalRepos} GitHub repos`,
+                    loading: false,
                     tab: 'projects'
                   },
                   {
                     label: 'Published Certificates',
                     value: overviewStats.publishedCerts,
                     sub: `${overviewStats.draftCerts} draft · ${overviewStats.missingCertFiles} missing file`,
+                    loading: false,
                     tab: 'certificates'
                   }
                 ].map((card) => (
@@ -661,9 +737,16 @@ const AdminDashboard = ({ onExitToPublic }) => {
                     <p className="font-cascadia text-[11px] uppercase tracking-wider text-slate-300">
                       {card.label}
                     </p>
-                    <p className="font-cascadia text-3xl font-bold text-[#00ffdc] tabular-nums">
-                      {card.value}
-                    </p>
+                    {card.loading ? (
+                      <div
+                        aria-label={`Loading ${card.label}`}
+                        className="h-9 w-16 rounded-lg bg-slate-800/90 animate-pulse my-0.5"
+                      />
+                    ) : (
+                      <p className="font-cascadia text-3xl font-bold text-[#00ffdc] tabular-nums">
+                        {card.value}
+                      </p>
+                    )}
                     <p className="text-xs text-slate-400">{card.sub}</p>
                   </button>
                 ))}
@@ -952,38 +1035,75 @@ const AdminDashboard = ({ onExitToPublic }) => {
                 <div>
                   <h2 className="text-lg font-bold text-white">Public Comments Moderation</h2>
                   <p className="font-cascadia text-xs text-slate-300">
-                    Live Firestore comments ({overviewStats.approvedComments} public · {overviewStats.pendingOrHiddenComments} hidden/pending).
+                    {commentsLoaded
+                      ? `Live Firestore comments (${overviewStats.approvedComments} public · ${overviewStats.pendingOrHiddenComments} hidden/pending · ${overviewStats.duplicateCommentsCount} duplicate${overviewStats.duplicateCommentsCount === 1 ? '' : 's'} flagged for owner review).`
+                      : 'Syncing live Firestore comments...'}
                   </p>
                 </div>
 
-                {selectedCommentIds.size > 0 && (
-                  <div className="flex flex-wrap items-center gap-2">
-                    <span className="font-cascadia text-xs text-[#00ffdc]">
-                      {selectedCommentIds.size} selected:
-                    </span>
-                    <button
-                      type="button"
-                      onClick={() => handleBulkCommentAction('approve')}
-                      className="px-3 py-1.5 rounded-lg bg-emerald-500/20 border border-emerald-400/40 text-xs text-emerald-200"
-                    >
-                      Bulk Approve
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => handleBulkCommentAction('hide')}
-                      className="px-3 py-1.5 rounded-lg bg-amber-500/20 border border-amber-400/40 text-xs text-amber-200"
-                    >
-                      Bulk Hide
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => handleBulkCommentAction('delete')}
-                      className="px-3 py-1.5 rounded-lg bg-red-500/20 border border-red-400/40 text-xs text-red-200"
-                    >
-                      Bulk Delete
-                    </button>
-                  </div>
-                )}
+                <div className="flex flex-wrap items-center gap-2">
+                  <label className="inline-flex items-center gap-2 px-3 py-1.5 rounded-lg bg-[#070d1f] border border-white/15 text-xs text-slate-200 cursor-pointer select-none">
+                    <input
+                      type="checkbox"
+                      checked={
+                        pagedComments.length > 0 &&
+                        pagedComments.every((c) => selectedCommentIds.has(c.id))
+                      }
+                      onChange={(e) => {
+                        if (e.target.checked) {
+                          setSelectedCommentIds((prev) => {
+                            const next = new Set(prev);
+                            pagedComments.forEach((c) => next.add(c.id));
+                            return next;
+                          });
+                        } else {
+                          setSelectedCommentIds((prev) => {
+                            const next = new Set(prev);
+                            pagedComments.forEach((c) => next.delete(c.id));
+                            return next;
+                          });
+                        }
+                      }}
+                    />
+                    <span>Select Page</span>
+                  </label>
+
+                  {selectedCommentIds.size > 0 && (
+                    <>
+                      <span className="font-cascadia text-xs text-[#00ffdc]">
+                        {selectedCommentIds.size} selected:
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => handleBulkCommentAction('approve')}
+                        className="px-3 py-1.5 rounded-lg bg-emerald-500/20 border border-emerald-400/40 text-xs text-emerald-200 hover:bg-emerald-500/30"
+                      >
+                        Bulk Approve
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => handleBulkCommentAction('hide')}
+                        className="px-3 py-1.5 rounded-lg bg-amber-500/20 border border-amber-400/40 text-xs text-amber-200 hover:bg-amber-500/30"
+                      >
+                        Bulk Hide
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => handleBulkCommentAction('delete')}
+                        className="px-3 py-1.5 rounded-lg bg-red-500/20 border border-red-400/40 text-xs text-red-200 hover:bg-red-500/30"
+                      >
+                        Bulk Delete
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setSelectedCommentIds(new Set())}
+                        className="px-2.5 py-1.5 rounded-lg bg-[#070d1f] border border-white/15 text-xs text-slate-300 hover:text-white"
+                      >
+                        Clear
+                      </button>
+                    </>
+                  )}
+                </div>
               </div>
 
               <div className="grid grid-cols-1 md:grid-cols-12 gap-3">
@@ -1011,7 +1131,8 @@ const AdminDashboard = ({ onExitToPublic }) => {
                   className="md:col-span-4 px-3 py-2.5 rounded-xl bg-[#0b1124] border border-white/15 text-xs sm:text-sm text-white"
                 >
                   <option value="all">All Comments ({comments.length})</option>
-                  <option value="approved">Approved / Public</option>
+                  <option value="approved">Approved / Public ({overviewStats.approvedComments})</option>
+                  <option value="duplicates">Duplicates Only ({duplicateCommentMap.size})</option>
                   <option value="pending">Pending Review</option>
                   <option value="hidden">Hidden / Spam</option>
                 </select>
@@ -1020,6 +1141,7 @@ const AdminDashboard = ({ onExitToPublic }) => {
               <div className="space-y-3">
                 {pagedComments.map((c) => {
                   const checked = selectedCommentIds.has(c.id);
+                  const dupCount = duplicateCommentMap.get(c.id) || 0;
                   return (
                     <div
                       key={c.id}
@@ -1055,6 +1177,11 @@ const AdminDashboard = ({ onExitToPublic }) => {
                             >
                               {c.hidden ? 'Hidden' : 'Approved'}
                             </span>
+                            {dupCount > 1 && (
+                              <span className="font-cascadia text-[10px] px-2 py-0.5 rounded border bg-amber-500/15 border-amber-400/45 text-amber-200">
+                                Duplicate ({dupCount}x)
+                              </span>
+                            )}
                             <span className="font-cascadia text-[11px] text-slate-400">
                               {formatWib(c.timestamp)} · {c.likes} likes
                             </span>
@@ -1488,9 +1615,13 @@ const AdminDashboard = ({ onExitToPublic }) => {
                   setConfirmState(null);
                   await action?.();
                 }}
-                className="px-4 py-2 rounded-xl bg-red-500 text-white font-bold text-xs hover:bg-red-400"
+                className={`px-4 py-2 rounded-xl font-bold text-xs ${
+                  confirmState.tone === 'warning'
+                    ? 'bg-amber-400 text-[#060010] hover:bg-amber-300'
+                    : 'bg-red-500 text-white hover:bg-red-400'
+                }`}
               >
-                Confirm Delete
+                {confirmState.confirmLabel || 'Confirm Delete'}
               </button>
             </div>
           </div>

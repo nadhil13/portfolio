@@ -17,6 +17,7 @@ const COLLECTION_NAME = 'comments';
 const LIKED_KEY = 'portfolio_liked_comments_v1';
 const LAST_POST_KEY = 'portfolio_comment_last_post_v1';
 const LOCAL_OVERRIDES_KEY = 'portfolio_comments_moderation_overrides_v1';
+const COMMENTS_CACHE_KEY = 'portfolio_comments_snapshot_cache_v1';
 const EVENT_NAME = 'portfolio-comments-updated';
 const CHANNEL_NAME = 'portfolio-comments-channel';
 
@@ -128,21 +129,58 @@ function normalizeDoc(id, data, overrides = {}) {
   };
 }
 
+function readCachedRawDocs() {
+  try {
+    const raw = localStorage.getItem(COMMENTS_CACHE_KEY);
+    const parsed = raw ? JSON.parse(raw) : null;
+    return Array.isArray(parsed) ? parsed : null;
+  } catch {
+    return null;
+  }
+}
+
+function writeCachedRawDocs(docs) {
+  try {
+    localStorage.setItem(COMMENTS_CACHE_KEY, JSON.stringify(docs));
+  } catch {
+    // Ignore storage quota issues
+  }
+}
+
+export function getCachedComments({ includeHidden = false } = {}) {
+  const cached = readCachedRawDocs();
+  if (!cached) return null;
+  const overrides = readModerationOverrides();
+  return cached
+    .map((item) => normalizeDoc(item.id, item.data, overrides))
+    .filter((c) => !c.deleted)
+    .filter((c) => (includeHidden ? true : !c.hidden && c.status !== 'pending'));
+}
+
 export function subscribeComments({ includeHidden = false, onUpdate, onError }) {
   let active = true;
-  let rawDocs = [];
+  const cachedRaw = readCachedRawDocs();
+  let rawDocs = Array.isArray(cachedRaw) ? cachedRaw : [];
+  let hasResolvedLive = false;
 
-  const emit = () => {
+  const emit = (meta = {}) => {
     if (!active) return;
     const overrides = readModerationOverrides();
     const list = rawDocs
       .map((item) => normalizeDoc(item.id, item.data, overrides))
       .filter((c) => !c.deleted)
       .filter((c) => (includeHidden ? true : !c.hidden && c.status !== 'pending'));
-    onUpdate(list);
+    onUpdate(list, { fromCache: !hasResolvedLive, ...meta });
   };
 
-  const onLocal = () => emit();
+  // If we have a previously persisted Firestore snapshot, hydrate immediately so refresh never flashes 0
+  if (Array.isArray(cachedRaw) && cachedRaw.length > 0) {
+    emit({ fromCache: true });
+  }
+
+  const onLocal = () => {
+    if (hasResolvedLive || rawDocs.length > 0) emit();
+  };
   if (typeof window !== 'undefined') {
     window.addEventListener(EVENT_NAME, onLocal);
     window.addEventListener('storage', onLocal);
@@ -158,9 +196,10 @@ export function subscribeComments({ includeHidden = false, onUpdate, onError }) 
       const saved = localStorage.getItem('portfolioComments');
       const parsed = saved ? JSON.parse(saved) : [];
       rawDocs = parsed.map((c) => ({ id: c.id, data: c }));
-      emit();
+      hasResolvedLive = true;
+      emit({ fromCache: false });
     } catch {
-      onUpdate([]);
+      onUpdate([], { fromCache: false });
     }
     return () => {
       active = false;
@@ -176,13 +215,24 @@ export function subscribeComments({ includeHidden = false, onUpdate, onError }) 
   const unsub = onSnapshot(
     q,
     (snapshot) => {
-      rawDocs = snapshot.docs.map((d) => ({ id: d.id, data: d.data() }));
-      emit();
+      rawDocs = snapshot.docs.map((d) => {
+        const data = d.data();
+        const tsIso = data?.timestamp?.toDate
+          ? data.timestamp.toDate().toISOString()
+          : typeof data?.timestamp === 'string'
+            ? data.timestamp
+            : new Date().toISOString();
+        return { id: d.id, data: { ...data, timestamp: tsIso } };
+      });
+      hasResolvedLive = true;
+      writeCachedRawDocs(rawDocs);
+      emit({ fromCache: false });
     },
     (error) => {
       console.error('Comments subscription error:', error);
+      hasResolvedLive = true;
       onError?.(error);
-      emit();
+      emit({ fromCache: false, error: true });
     }
   );
 

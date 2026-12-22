@@ -319,10 +319,10 @@ const AdminProjectsPanel = ({
       {/* Header Controls */}
       <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4 bg-[#0b1124] border border-white/10 rounded-2xl p-4">
         <div className="space-y-1">
-          <div className="flex items-center gap-2.5">
+          <div className="flex flex-wrap items-center gap-2.5">
             <h2 className="text-lg font-bold text-white">Projects GitHub &amp; Curation</h2>
             <span className="font-cascadia text-[11px] px-2 py-0.5 rounded bg-cyan-500/15 border border-cyan-400/35 text-cyan-200">
-              {mergedProjects.filter((p) => p.visible).length} visible / {mergedProjects.length} total
+              {mergedProjects.filter((p) => p.visible && p.category === 'Web/Apps').length} Web/Apps + {mergedProjects.filter((p) => p.visible && p.category === '3D Design').length} 3D ({mergedProjects.filter((p) => p.visible).length} visible / {mergedProjects.length} total)
             </span>
           </div>
           <p className="text-xs font-cascadia text-slate-300">

@@ -31,18 +31,12 @@ class LanyardErrorBoundary extends React.Component {
   render() {
     if (this.state.hasError) {
       return (
-        <div className="relative z-0 w-full h-screen flex justify-center items-center transform scale-100 origin-center">
-          <div className="text-center text-white">
-            <div className="text-6xl mb-4">🎫</div>
-            <h3 className="text-xl font-bold mb-2">Lanyard Card</h3>
-            <p className="text-gray-400">3D Card Unavailable</p>
-            <button 
-              onClick={() => this.setState({ hasError: false })}
-              className="mt-4 px-4 py-2 bg-cyan-500 text-black rounded hover:bg-cyan-400"
-            >
-              Try Again
-            </button>
-          </div>
+        <div className="relative z-0 w-full h-full flex justify-center items-center">
+          <img
+            src="/assets/lanyard-static-transparent.png"
+            alt="Muhammad Nadhil Arsy Al-Wafi 3D Lanyard ID Card"
+            className="w-full h-full object-contain select-none opacity-90"
+          />
         </div>
       );
     }
@@ -51,87 +45,53 @@ class LanyardErrorBoundary extends React.Component {
   }
 }
 
-// Safe Lanyard Component
-const SafeLanyard = ({ position = [0, 0, 30], gravity = [0, -40, 0], fov = 20, transparent = true }) => {
+// Safe Lanyard Component: uses true-transparent static render when 3D Off, loading, reduced-motion, or WebGL unavailable
+const SafeLanyard = ({
+  position = [0, 0, 17.5],
+  gravity = [0, -40, 0],
+  fov = 30,
+  transparent = true,
+  anchorX = 0,
+  enabled = true
+}) => {
   const [isLoaded, setIsLoaded] = useState(false);
   const [hasError, setHasError] = useState(false);
-  const [useFallback, setUseFallback] = useState(false);
+  const [prefersReduced, setPrefersReduced] = useState(() =>
+    typeof window !== 'undefined' && window.matchMedia('(prefers-reduced-motion: reduce)').matches
+  );
 
   useEffect(() => {
-    // Delay loading untuk menghindari race condition
-    const timer = setTimeout(() => {
-      setIsLoaded(true);
-    }, 1000);
-
-    return () => clearTimeout(timer);
+    if (typeof window === 'undefined') return undefined;
+    const mq = window.matchMedia('(prefers-reduced-motion: reduce)');
+    const onChange = (e) => setPrefersReduced(e.matches);
+    mq.addEventListener?.('change', onChange);
+    return () => mq.removeEventListener?.('change', onChange);
   }, []);
 
-  // Fallback component jika 3D tidak berfungsi
-  if (useFallback) {
-    return (
-      <div className="relative z-0 w-full h-screen flex justify-center items-center transform scale-100 origin-center">
-        <div className="text-center text-white bg-slate-900/90 border border-cyan-400/30 p-6 rounded-2xl shadow-lg max-w-sm">
-          <img
-            src="/depan.png"
-            alt="Muhammad Nadhil Arsy Al-Wafi ID Card"
-            className="w-36 h-auto mx-auto rounded-xl border border-cyan-400/30 mb-4"
-          />
-          <h4 className="text-lg font-bold mb-1 text-white">Muhammad Nadhil Arsy Al-Wafi</h4>
-          <p className="text-sm text-cyan-200 mb-2">Informatics Engineering · ITPLN</p>
-          <p className="text-xs text-slate-200">React · TypeScript · Node.js · QA</p>
-          <div className="mt-4 flex justify-center space-x-4 text-sm font-semibold">
-            <a href="https://github.com/nadhil13" target="_blank" rel="noopener noreferrer" className="text-cyan-300 hover:text-white transition-colors">
-              GitHub
-            </a>
-            <a href="https://www.linkedin.com/in/muhammadnadhilarsy/" target="_blank" rel="noopener noreferrer" className="text-cyan-300 hover:text-white transition-colors">
-              LinkedIn
-            </a>
-          </div>
-          <button
-            type="button"
-            onClick={() => setUseFallback(false)}
-            className="mt-5 px-4 py-2 bg-[#00ffdc] text-[#060010] font-semibold rounded-lg hover:bg-cyan-300 transition-colors"
-          >
-            Load 3D Card
-          </button>
-        </div>
-      </div>
-    );
-  }
+  const isStaticMode = !enabled || prefersReduced || hasError;
 
-  if (!isLoaded) {
-    return (
-      <div className="relative z-0 w-full h-screen flex justify-center items-center transform scale-100 origin-center">
-        <div className="text-center text-white bg-slate-900/90 border border-cyan-400/30 rounded-2xl px-6 py-5">
-          <div className="w-8 h-8 border-2 border-[#00ffdc] border-t-transparent rounded-full animate-spin mx-auto mb-3" />
-          <p className="text-sm font-semibold text-white">Loading 3D Card...</p>
-        </div>
-      </div>
-    );
-  }
+  useEffect(() => {
+    if (isStaticMode) {
+      setIsLoaded(false);
+      return undefined;
+    }
+    const timer = setTimeout(() => {
+      setIsLoaded(true);
+    }, 450);
+    return () => clearTimeout(timer);
+  }, [isStaticMode]);
 
-  if (hasError) {
+  // Transparent static 3D Lanyard render (exact same strap + ID card, position & scale, zero black box, zero layout jump)
+  if (isStaticMode || !isLoaded) {
     return (
-      <div className="relative z-0 w-full h-screen flex justify-center items-center transform scale-100 origin-center">
-        <div className="text-center text-white">
-          <div className="text-6xl mb-4">🎫</div>
-          <h3 className="text-xl font-bold mb-2">3D Card Error</h3>
-          <p className="text-gray-400 mb-4">Something went wrong with the 3D rendering</p>
-          <div className="space-x-4">
-            <button 
-              onClick={() => setHasError(false)}
-              className="px-4 py-2 bg-cyan-500 text-black rounded hover:bg-cyan-400"
-            >
-              Try Again
-            </button>
-            <button 
-              onClick={() => setUseFallback(true)}
-              className="px-4 py-2 bg-gray-600 text-white rounded hover:bg-gray-500"
-            >
-              Use Fallback
-            </button>
-          </div>
-        </div>
+      <div className="relative z-0 w-full h-full flex justify-center items-center">
+        <img
+          src="/assets/lanyard-static-transparent.png"
+          alt="Muhammad Nadhil Arsy Al-Wafi Lanyard ID Card"
+          className={`w-full h-full object-contain select-none transition-all duration-500 ${
+            isStaticMode ? 'brightness-[0.84] saturate-[0.72] opacity-95' : 'opacity-100'
+          }`}
+        />
       </div>
     );
   }
@@ -140,7 +100,7 @@ const SafeLanyard = ({ position = [0, 0, 30], gravity = [0, -40, 0], fov = 20, t
     <LanyardErrorBoundary>
       <div className="relative z-0 w-full h-full flex justify-center items-center transform scale-100 origin-center">
         <Canvas
-          camera={{ position: [0, 0, 20], fov: 30 }}
+          camera={{ position, fov }}
           gl={{ alpha: transparent, antialias: true, preserveDrawingBuffer: true }}
           onCreated={({ gl }) => gl.setClearColor(new THREE.Color(0x000000), transparent ? 0 : 1)}
           onError={(error) => {
@@ -153,7 +113,7 @@ const SafeLanyard = ({ position = [0, 0, 30], gravity = [0, -40, 0], fov = 20, t
           <pointLight position={[-10, -10, -5]} intensity={2} />
           <pointLight position={[0, 10, 0]} intensity={1.5} />
           <Physics gravity={gravity} timeStep={1 / 60}>
-            <Band />
+            <Band anchorX={anchorX} />
           </Physics>
           <Environment blur={0.3}>
             <Lightformer intensity={5} color="white" position={[0, -1, 5]} rotation={[0, 0, Math.PI / 3]} scale={[100, 0.1, 1]} />
@@ -167,7 +127,7 @@ const SafeLanyard = ({ position = [0, 0, 30], gravity = [0, -40, 0], fov = 20, t
   );
 };
 
-function Band({ maxSpeed = 50, minSpeed = 0 }) {
+function Band({ maxSpeed = 50, minSpeed = 0, anchorX = 0 }) {
   const band = useRef(), fixed = useRef(), j1 = useRef(), j2 = useRef(), j3 = useRef(), j4 = useRef(), j5 = useRef(), card = useRef();
   const vec = new THREE.Vector3(), ang = new THREE.Vector3(), rot = new THREE.Vector3(), dir = new THREE.Vector3();
   const segmentProps = { type: 'dynamic', canSleep: true, colliders: false, angularDamping: 4, linearDamping: 4 };
@@ -187,11 +147,11 @@ function Band({ maxSpeed = 50, minSpeed = 0 }) {
   const [isAnimating, setIsAnimating] = useState(true);
   const animationStartTime = useRef(Date.now());
 
-  useRopeJoint(fixed, j1, [[0, 0, 0], [0, 0, 0], 1.2]);
-  useRopeJoint(j1, j2, [[0, 0, 0], [0, 0, 0], 1.2]);
-  useRopeJoint(j2, j3, [[0, 0, 0], [0, 0, 0], 1.2]);
-  useRopeJoint(j3, j4, [[0, 0, 0], [0, 0, 0], 1.2]);
-  useRopeJoint(j4, j5, [[0, 0, 0], [0, 0, 0], 1.2]);
+  useRopeJoint(fixed, j1, [[0, 0, 0], [0, 0, 0], 1.05]);
+  useRopeJoint(j1, j2, [[0, 0, 0], [0, 0, 0], 1.05]);
+  useRopeJoint(j2, j3, [[0, 0, 0], [0, 0, 0], 1.05]);
+  useRopeJoint(j3, j4, [[0, 0, 0], [0, 0, 0], 1.05]);
+  useRopeJoint(j4, j5, [[0, 0, 0], [0, 0, 0], 1.05]);
   useSphericalJoint(j5, card, [[0, 0, 0], [0, 1.20, 0]]);
 
   useEffect(() => {
@@ -258,7 +218,7 @@ function Band({ maxSpeed = 50, minSpeed = 0 }) {
         const targetY = 0; // Posisi target
         const currentY = startY + (targetY - startY) * animationProgress;
         
-        card.current.setTranslation({ x: 4.5, y: currentY, z: 0 });
+        card.current.setTranslation({ x: anchorX, y: currentY, z: 0 });
         
         // Tambahkan sedikit rotasi untuk efek smooth
         const rotationProgress = Math.sin(animationProgress * Math.PI) * 0.3;
@@ -294,7 +254,7 @@ function Band({ maxSpeed = 50, minSpeed = 0 }) {
 
   return (
     <>
-      <group position={[1.5, 8, 0]}>
+      <group position={[anchorX, 7.2, 0]}>
         <RigidBody ref={fixed} {...segmentProps} type="fixed" />
         
         {/* Visual anchor point at the top */}
@@ -316,22 +276,22 @@ function Band({ maxSpeed = 50, minSpeed = 0 }) {
             roughness={0.1}
           />
         </mesh>
-        <RigidBody position={[0.5, 0, 0]} ref={j1} {...segmentProps}>
+        <RigidBody position={[0, -1.1, 0]} ref={j1} {...segmentProps}>
           <BallCollider args={[0.1]} />
         </RigidBody>
-        <RigidBody position={[1, 0, 0]} ref={j2} {...segmentProps}>
+        <RigidBody position={[0, -2.2, 0]} ref={j2} {...segmentProps}>
           <BallCollider args={[0.1]} />
         </RigidBody>
-        <RigidBody position={[1.5, 0, 0]} ref={j3} {...segmentProps}>
+        <RigidBody position={[0, -3.3, 0]} ref={j3} {...segmentProps}>
           <BallCollider args={[0.1]} />
         </RigidBody>
-        <RigidBody position={[2, 0, 0]} ref={j4} {...segmentProps}>
+        <RigidBody position={[0, -4.4, 0]} ref={j4} {...segmentProps}>
           <BallCollider args={[0.1]} />
         </RigidBody>
-        <RigidBody position={[2.5, 0, 0]} ref={j5} {...segmentProps}>
+        <RigidBody position={[0, -5.5, 0]} ref={j5} {...segmentProps}>
           <BallCollider args={[0.1]} />
         </RigidBody>
-        <RigidBody position={[3, 0, 0]} ref={card} {...segmentProps} type={dragged ? 'kinematicPosition' : 'dynamic'}>
+        <RigidBody position={[0, -6.7, 0]} ref={card} {...segmentProps} type={dragged ? 'kinematicPosition' : 'dynamic'}>
           {/* Ukuran ID Card portrait (vertikal) seperti ID card asli - dikecilkan sedikit */}
           <CuboidCollider args={[1.0, 1.6, 0.01]} />
           <group
@@ -460,22 +420,24 @@ function Band({ maxSpeed = 50, minSpeed = 0 }) {
           </mesh>
         )}
         
-        {/* Konektor tambahan untuk memastikan tali terhubung - disesuaikan */}
+        {/* Konektor tambahan untuk memastikan tali terhubung */}
         {card.current && j5.current && (
-          <mesh scale={isAnimating ? animationProgress : 1}>
-            <cylinderGeometry args={[0.04, 0.04, 0.24, 8]} />
-            <meshBasicMaterial 
-              color="#333333" 
-              transparent={true}
-              opacity={isAnimating ? animationProgress : 1}
-            />
-            <group position={[
+          <group
+            position={[
               (j5.current.translation().x + card.current.translation().x) / 2,
               (j5.current.translation().y + card.current.translation().y + 1.12) / 2,
               (j5.current.translation().z + card.current.translation().z) / 2
-            ]}>
-            </group>
-          </mesh>
+            ]}
+          >
+            <mesh scale={isAnimating ? animationProgress : 1}>
+              <cylinderGeometry args={[0.04, 0.04, 0.24, 8]} />
+              <meshBasicMaterial
+                color="#333333"
+                transparent={true}
+                opacity={isAnimating ? animationProgress : 1}
+              />
+            </mesh>
+          </group>
         )}
       </group>
     </>

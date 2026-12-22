@@ -196,6 +196,13 @@ const AdvancedContactForm = () => {
             </span>
           ))}
         </div>
+
+        <p className="text-xs font-cascadia text-slate-300 pt-1">
+          Prefer direct email, links, or public comments?{' '}
+          <a href="#get-in-touch" className="text-[#00ffdc] hover:underline font-semibold">
+            Jump to Get in Touch
+          </a>
+        </p>
       </div>
 
       {/* Main Stepper Panel */}

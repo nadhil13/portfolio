@@ -26,7 +26,7 @@ const AdminLogin = ({ isOpen, onClose, onSuccess, inline = false }) => {
 
   // Escape closes modal cleanly
   useEffect(() => {
-    if (!isOpen || inline) return;
+    if (!isOpen || inline) return undefined;
     const handleKeyDown = (event) => {
       if (event.key === 'Escape') {
         setFormData((prev) => ({ ...prev, password: '' }));
@@ -39,7 +39,10 @@ const AdminLogin = ({ isOpen, onClose, onSuccess, inline = false }) => {
   }, [isOpen, inline, onClose]);
 
   useEffect(() => {
-    if (!lockoutTime) return;
+    if (!lockoutTime) {
+      setLockoutTimer(0);
+      return undefined;
+    }
     const updateTimer = () => {
       const remaining = Math.max(0, Math.ceil((lockoutTime - Date.now()) / 1000));
       setLockoutTimer(remaining);
@@ -60,7 +63,7 @@ const AdminLogin = ({ isOpen, onClose, onSuccess, inline = false }) => {
       onSuccess?.();
       if (!inline) onClose?.();
     } catch (err) {
-      setError(err?.message || 'Authentication failed.');
+      setError(err?.message || 'Invalid email or password.');
     } finally {
       setIsSubmitting(false);
     }
@@ -116,7 +119,7 @@ const AdminLogin = ({ isOpen, onClose, onSuccess, inline = false }) => {
           </div>
         </div>
         <p className="text-xs text-slate-300 mt-3 leading-relaxed">
-          Sign in with your verified owner account. Credentials are checked by Firebase Auth or server session only; zero secrets are stored in client code.
+          Sign in with your verified administrator email and password. Credentials are validated by Firebase Auth or server session only; zero secrets are stored in client code.
         </p>
       </div>
 
@@ -199,10 +202,13 @@ const AdminLogin = ({ isOpen, onClose, onSuccess, inline = false }) => {
         </AnimatePresence>
 
         {lockoutTimer > 0 && (
-          <div className="bg-amber-500/15 border border-amber-400/40 rounded-xl p-3.5 flex items-center gap-2.5 text-xs text-amber-200">
+          <div
+            role="status"
+            className="bg-amber-500/15 border border-amber-400/40 rounded-xl p-3.5 flex items-center gap-2.5 text-xs text-amber-200"
+          >
             <FaClock className="flex-shrink-0" aria-hidden="true" />
             <span>
-              Locked ({Math.floor(lockoutTimer / 60)}:{String(lockoutTimer % 60).padStart(2, '0')})
+              Too many attempts. Locked ({Math.floor(lockoutTimer / 60)}:{String(lockoutTimer % 60).padStart(2, '0')})
             </span>
           </div>
         )}

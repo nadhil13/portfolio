@@ -34,7 +34,12 @@ function dataUrlToBlobUrl(dataUrl, fallbackMime = 'application/octet-stream') {
 }
 
 export function canUseFirestoreCloudStorage() {
-  return Boolean(db && auth?.currentUser && auth.currentUser.email?.toLowerCase() === 'nadhil564@gmail.com');
+  return Boolean(
+    db &&
+      auth?.currentUser &&
+      auth.currentUser.email?.toLowerCase() === 'nadhil564@gmail.com' &&
+      auth.currentUser.emailVerified
+  );
 }
 
 export async function uploadDataUrlToFirestore({

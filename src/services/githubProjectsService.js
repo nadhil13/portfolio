@@ -3,7 +3,7 @@ import { db } from '../lib/firebase';
 import { DEFAULT_PROJECTS_CURATION } from '../data/curationDefaults';
 
 const GITHUB_CACHE_KEY = 'nadhil_github_repos_cache_v2';
-const CURATION_LOCAL_KEY = 'nadhil_projects_curation_v4';
+const CURATION_LOCAL_KEY = 'nadhil_projects_curation_v5';
 const CURATION_EVENT = 'nadhil:projects-curation-updated';
 const CURATION_CHANNEL = 'nadhil_portfolio_curation_channel';
 

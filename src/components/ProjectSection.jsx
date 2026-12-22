@@ -574,10 +574,26 @@ const ProjectCard = ({ project, onOpenDetail }) => (
   </div>
 );
 
+const formatValidityCard = (validUntil) => {
+  const raw = String(validUntil || '').trim();
+  if (!raw) return '';
+  if (/no\s+expir/i.test(raw)) return 'No expiry date';
+  return `Valid until ${raw}`;
+};
+
+const formatValidityBadge = (validUntil) => {
+  const raw = String(validUntil || '').trim();
+  if (!raw) return '';
+  if (/no\s+expir/i.test(raw)) return 'No expiry date';
+  return `Validity: ${raw}`;
+};
+
 // ===================================
 // THUMBNAIL-FIRST CERTIFICATE CARD (16:10 thumbnail/cover, no ID on card face, clean View/Verify)
 // ===================================
-const CertificateCard = ({ cert, onPreview }) => (
+const CertificateCard = ({ cert, onPreview }) => {
+  const validityLabel = formatValidityCard(cert.validUntil);
+  return (
   <motion.div
     layout
     initial={{ opacity: 0, y: 24, scale: 0.96 }}
@@ -637,7 +653,7 @@ const CertificateCard = ({ cert, onPreview }) => (
 
         <p className="text-xs text-slate-300 leading-snug">
           {cert.issuer}
-          {cert.validUntil ? ` · Valid until ${cert.validUntil}` : ''}
+          {validityLabel ? ` · ${validityLabel}` : ''}
         </p>
 
         <div className="mt-auto pt-3 border-t border-white/10 flex flex-wrap items-center gap-2">
@@ -665,7 +681,8 @@ const CertificateCard = ({ cert, onPreview }) => (
       </div>
     </div>
   </motion.div>
-);
+  );
+};
 
 // ===================================
 // CERTIFICATE PREVIEW MODAL (Full image/cover, complete metadata, Copy Credential ID, Verify, Download)
@@ -727,7 +744,7 @@ const CertificatePreviewModal = ({ certificate, onClose }) => {
               </span>
               {certificate.validUntil && (
                 <span className="bg-slate-800 px-3 py-1 rounded-full text-slate-200 border border-white/10">
-                  Validity: {certificate.validUntil}
+                  {formatValidityBadge(certificate.validUntil)}
                 </span>
               )}
             </div>
@@ -823,10 +840,12 @@ const CertificatePreviewModal = ({ certificate, onClose }) => {
 // ===================================
 // TECH STACK ICON TILE (Icon centered on top, name below; hover/focus/tap reveals usage proof popover)
 // ===================================
-const TechStackTile = ({ tech, index, isActive, onHover, onPin, onKeyboardFocus }) => {
+const TechStackTile = ({ tech, index, placement = 'bottom', isActive, onHover, onPin, onKeyboardFocus }) => {
   const mobileAlignClass = index % 2 === 0 ? 'left-0' : 'right-0';
+  const verticalClass = placement === 'top' ? 'bottom-full mb-2.5' : 'top-full mt-2.5';
+  const enterY = placement === 'top' ? 6 : -6;
   return (
-    <div className={`relative ${isActive ? 'z-40' : 'z-0'}`}>
+    <div className={`relative ${isActive ? 'z-50' : 'z-0'}`}>
       <motion.button
         type="button"
         initial={{ opacity: 0, y: 18, scale: 0.94 }}
@@ -881,11 +900,11 @@ const TechStackTile = ({ tech, index, isActive, onHover, onPin, onKeyboardFocus 
         {isActive && (
           <motion.div
             role="tooltip"
-            initial={{ opacity: 0, y: 6, scale: 0.96 }}
+            initial={{ opacity: 0, y: enterY, scale: 0.96 }}
             animate={{ opacity: 1, y: 0, scale: 1 }}
-            exit={{ opacity: 0, y: 4, scale: 0.96 }}
+            exit={{ opacity: 0, y: enterY, scale: 0.96 }}
             transition={{ duration: 0.16 }}
-            className={`absolute ${mobileAlignClass} sm:left-1/2 sm:right-auto sm:-translate-x-1/2 bottom-full mb-2.5 z-50 w-56 sm:w-64 max-w-[calc(100vw-3rem)] p-3.5 rounded-xl bg-[#070d1f] border border-[#00ffdc]/60 shadow-[0_18px_40px_rgba(0,0,0,0.85)] pointer-events-none text-left`}
+            className={`absolute ${mobileAlignClass} sm:left-1/2 sm:right-auto sm:-translate-x-1/2 ${verticalClass} z-50 w-56 sm:w-64 max-w-[calc(100vw-3rem)] p-3.5 rounded-xl bg-[#070d1f] border border-[#00ffdc]/65 shadow-[0_18px_40px_rgba(0,0,0,0.92)] pointer-events-none text-left`}
           >
             <p className="font-cascadia text-[11px] font-bold text-[#00ffdc] mb-1">
               Used in
@@ -1323,14 +1342,15 @@ function ProjectSection({ onStatsChange }) {
 
               {/* TAB 3: ICON-TILE TECH STACK WITH HOVER / FOCUS / TAP USAGE PROOF POPOVER */}
               {activeTab === 'Tech Stack' && (
-                <div className="max-w-5xl mx-auto space-y-8">
-                  <p className="text-xs font-cascadia text-slate-300 text-center">
+                <div className="max-w-5xl mx-auto space-y-9 pb-10">
+                  <p className="text-xs font-cascadia text-slate-200 text-center pb-2">
                     Hover, focus, or tap any technology tile to inspect real project and credential usage.
                   </p>
-                  {Object.entries(VERIFIED_TECH_STACK).map(([category, techs]) => {
+                  {Object.entries(VERIFIED_TECH_STACK).map(([category, techs], catIdx, arr) => {
                     const hasActiveInCategory = techs.some((t) => t.name === activeTechTooltip);
+                    const popoverPlacement = catIdx === arr.length - 1 ? 'top' : 'bottom';
                     return (
-                      <div key={category} className={`relative ${hasActiveInCategory ? 'z-30' : 'z-0'}`}>
+                      <div key={category} className={`relative ${hasActiveInCategory ? 'z-40' : 'z-0'}`}>
                         <h3 className="text-xl font-bold text-cyan-300 mb-4 border-b-2 border-slate-800 pb-2">
                           {category}
                         </h3>
@@ -1340,6 +1360,7 @@ function ProjectSection({ onStatsChange }) {
                               key={tech.name}
                               tech={tech}
                               index={idx}
+                              placement={popoverPlacement}
                               isActive={activeTechTooltip === tech.name}
                               onHover={setHoveredTech}
                               onPin={handlePinTech}

@@ -1,5 +1,5 @@
 // src/App.jsx
-import React, { useState, useEffect, useCallback } from 'react'; // Impor useState
+import React, { useState, useEffect, useCallback, useRef } from 'react';
 import Header from './components/Header';
 import Squares from './components/Squares';
 import TextGenerateEffect from "./components/text-generate-effect";
@@ -44,243 +44,238 @@ import { useResponsive } from './hooks/useResponsive';
 
 import Lanyard from './components/Lanyard/Lanyard';
 
-// Enhanced Safe Spline Component dengan advanced error handling dan retry mechanism
-const SafeSpline = ({ scene, className, onLoadStateChange, ...props }) => {
+// Enhanced Safe Spline Component with true-transparent Sleep Mode when 3D Off, reduced-motion, or WebGL unavailable
+const SafeSpline = ({
+  scene,
+  className = '',
+  enabled = true,
+  activeImage = '/assets/robot-active-transparent.png',
+  sleepImage = '/assets/robot-sleep-transparent.png',
+  label = 'Interactive 3D Robot',
+  lazyMount = true,
+  compactBadge = false,
+  onLoadStateChange,
+  onRequestWake,
+  ...props
+}) => {
+  const containerRef = useRef(null);
+  const [isNearViewport, setIsNearViewport] = useState(!lazyMount);
   const [Spline, setSpline] = useState(null);
+  const [sceneReady, setSceneReady] = useState(false);
   const [error, setError] = useState(false);
-  const [loading, setLoading] = useState(true);
+  const [slowFallback, setSlowFallback] = useState(false);
   const [retryCount, setRetryCount] = useState(0);
-  const [loadProgress, setLoadProgress] = useState(0);
-  const [connectionSpeed, setConnectionSpeed] = useState('unknown');
-  const maxRetries = 3;
+  const [prefersReduced, setPrefersReduced] = useState(() =>
+    typeof window !== 'undefined' && window.matchMedia('(prefers-reduced-motion: reduce)').matches
+  );
+  const [forceInteractive, setForceInteractive] = useState(false);
+  const maxRetries = 2;
 
-  // Detect connection speed
   useEffect(() => {
-    if ('connection' in navigator) {
-      const connection = navigator.connection || navigator.mozConnection || navigator.webkitConnection;
-      setConnectionSpeed(connection?.effectiveType || 'unknown');
-    }
+    if (typeof window === 'undefined') return undefined;
+    const mq = window.matchMedia('(prefers-reduced-motion: reduce)');
+    const onChange = (e) => setPrefersReduced(e.matches);
+    mq.addEventListener?.('change', onChange);
+    return () => mq.removeEventListener?.('change', onChange);
   }, []);
 
-  const loadSpline = useCallback(async (attempt = 1) => {
-    try {
-      setLoading(true);
+  // Reset transient error/slow state whenever user explicitly wakes 3D back on
+  useEffect(() => {
+    if (enabled) {
       setError(false);
-      setLoadProgress(0);
-      
-      // Simulate loading progress
-      const progressInterval = setInterval(() => {
-        setLoadProgress(prev => {
-          if (prev >= 90) {
-            clearInterval(progressInterval);
-            return prev;
-          }
-          return prev + Math.random() * 15;
-        });
-      }, 200);
-
-      // Load Spline with timeout
-      const timeoutPromise = new Promise((_, reject) => {
-        const timeout = connectionSpeed === 'slow-2g' ? 15000 : connectionSpeed === '2g' ? 10000 : 7000;
-        setTimeout(() => reject(new Error('Loading timeout')), timeout);
-      });
-
-      const loadPromise = import('@splinetool/react-spline').then(module => {
-        clearInterval(progressInterval);
-        setLoadProgress(100);
-        return module.default;
-      });
-
-      const SplineComponent = await Promise.race([loadPromise, timeoutPromise]);
-      
-      setSpline(() => SplineComponent);
-      setError(false);
-      onLoadStateChange?.({ loading: false, error: false, loaded: true });
-      
-      } catch (err) {
-      console.warn(`Spline loading attempt ${attempt} failed:`, err);
-      setLoadProgress(0);
-      
-      if (attempt < maxRetries) {
-        // Exponential backoff for retries
-        const delay = Math.min(1000 * Math.pow(2, attempt - 1), 5000);
-        setTimeout(() => {
-          setRetryCount(attempt);
-          loadSpline(attempt + 1);
-        }, delay);
-      } else {
-        setError(true);
-        onLoadStateChange?.({ loading: false, error: true, loaded: false });
-      }
-    } finally {
-      if (retryCount === 0) {
-        setLoading(false);
-      }
+      setSlowFallback(false);
+    } else {
+      setSceneReady(false);
     }
-  }, [connectionSpeed, maxRetries, onLoadStateChange, retryCount]);
+  }, [enabled]);
+
+  // Viewport-aware WebGL lifecycle so Hero & About Spline scenes never compete for GPU simultaneously
+  useEffect(() => {
+    if (!lazyMount || !containerRef.current || typeof IntersectionObserver === 'undefined') {
+      setIsNearViewport(true);
+      return undefined;
+    }
+    const obs = new IntersectionObserver(
+      (entries) => {
+        const entry = entries[0];
+        if (!entry) return;
+        setIsNearViewport(entry.isIntersecting);
+        if (!entry.isIntersecting) {
+          setSceneReady(false);
+        }
+      },
+      { rootMargin: '160px 0px', threshold: 0.01 }
+    );
+    obs.observe(containerRef.current);
+    return () => obs.disconnect();
+  }, [lazyMount]);
+
+  const isReducedSleep = prefersReduced && !forceInteractive;
+  const isErrorSleep = error || slowFallback;
+  const isSleeping = !enabled || isReducedSleep || isErrorSleep;
+  const shouldMountWebGL = isNearViewport && !isSleeping;
+
+  const loadSplineModule = useCallback(
+    async (attempt = 1) => {
+      try {
+        setError(false);
+        const mod = await import('@splinetool/react-spline');
+        setSpline(() => mod.default);
+      } catch (err) {
+        console.warn(`Spline module load attempt ${attempt} failed:`, err);
+        if (attempt < maxRetries) {
+          setTimeout(() => {
+            setRetryCount(attempt);
+            loadSplineModule(attempt + 1);
+          }, 1200);
+        } else {
+          setError(true);
+          onLoadStateChange?.({ loading: false, error: true, loaded: false });
+        }
+      }
+    },
+    [maxRetries, onLoadStateChange]
+  );
 
   useEffect(() => {
-    loadSpline();
-  }, [loadSpline]);
+    if (!shouldMountWebGL) return undefined;
+    if (!Spline) {
+      loadSplineModule(1);
+    }
+    return undefined;
+  }, [shouldMountWebGL, Spline, loadSplineModule]);
 
-  const handleRetry = () => {
+  // Graceful fallback to transparent Sleep Mode if WebGL/network is slow
+  useEffect(() => {
+    if (!shouldMountWebGL || sceneReady) return undefined;
+    const timer = setTimeout(() => {
+      if (!sceneReady) {
+        setSlowFallback(true);
+        onLoadStateChange?.({ loading: false, error: false, loaded: false, fallback: true });
+      }
+    }, 10000);
+    return () => clearTimeout(timer);
+  }, [shouldMountWebGL, sceneReady, onLoadStateChange]);
+
+  const handleWakeRetry = () => {
     setRetryCount(0);
-    loadSpline(1);
+    setError(false);
+    setSlowFallback(false);
+    setSceneReady(false);
+    setForceInteractive(true);
+    onRequestWake?.();
+    loadSplineModule(1);
   };
 
-  if (loading) {
-    return (
-      <div className={`${className} flex items-center justify-center bg-gradient-to-br from-dark-900/40 to-dark-800/60 rounded-card-xl border border-primary-400/20 backdrop-blur-sm`}>
-        <div className="text-center text-primary-300 p-8">
-          {/* 3D Loading Animation */}
-          <motion.div
-            className="relative mb-6"
-            animate={{
-              rotateY: [0, 360],
-              scale: [1, 1.1, 1]
-            }}
-            transition={{
-              rotateY: { duration: 2, repeat: Infinity, ease: "linear" },
-              scale: { duration: 1.5, repeat: Infinity, ease: "easeInOut" }
-            }}
-          >
-            <motion.div
-              className="w-16 h-16 mx-auto rounded-card-lg bg-gradient-cosmic border border-primary-400/30 flex items-center justify-center shadow-glow-primary-md"
-              style={{ 
-                perspective: '1000px',
-                transformStyle: 'preserve-3d'
-              }}
-            >
-              <motion.span 
-                className="text-3xl filter drop-shadow-lg"
-                animate={{
-                  rotateX: [0, 180, 360],
-                }}
-                transition={{
-                  duration: 3,
-                  repeat: Infinity,
-                  ease: "easeInOut"
-                }}
-              >
-                🤖
-              </motion.span>
-            </motion.div>
-          </motion.div>
+  return (
+    <div
+      ref={containerRef}
+      data-robot-state={isSleeping ? 'sleep' : sceneReady ? 'active' : 'waking'}
+      className={`${className} relative bg-transparent`}
+      aria-label={isSleeping ? `${label} (Sleep Mode)` : label}
+    >
+      {/* Subtle ambient glow strictly behind the robot silhouette (dims when powered down, zero box edge) */}
+      <div
+        aria-hidden="true"
+        className={`pointer-events-none absolute inset-4 rounded-full blur-3xl transition-opacity duration-700 ${
+          isSleeping
+            ? 'bg-slate-400/10 opacity-30'
+            : 'bg-[#00ffdc]/15 opacity-75'
+        }`}
+      />
 
-          {/* Dynamic Loading Text */}
-          <div className="text-body-md font-bold text-white mb-2">
-            {retryCount > 0 ? `Retrying 3D Robot... (${retryCount}/${maxRetries})` : 'Loading 3D Robot...'}
-          </div>
-          
-          {/* Enhanced Progress Bar */}
-          <div className="w-40 h-2 bg-dark-700 rounded-full overflow-hidden mx-auto mb-4">
-            <motion.div
-              className="h-full bg-gradient-primary rounded-full"
-              animate={{ width: `${loadProgress}%` }}
-              transition={{ duration: 0.3, ease: "easeOut" }}
-            />
-          </div>
-
-          {/* Connection Status */}
-          {connectionSpeed !== 'unknown' && (
-            <p className="text-caption-md text-cyan-200 mb-2">
-              Connection: {connectionSpeed.toUpperCase()}
-            </p>
-          )}
-          
-          <p className="text-caption-sm text-slate-200">
-            Initializing 3D environment... {Math.round(loadProgress)}%
-          </p>
-        </div>
-      </div>
-    );
-  }
-
-  if (error) {
-    return (
-      <motion.div 
-        className={`${className} flex items-center justify-center bg-gradient-to-br from-dark-900/40 to-dark-800/60 rounded-card-xl border border-accent-400/20 backdrop-blur-sm`}
-        initial={{ opacity: 0, scale: 0.95 }}
-        animate={{ opacity: 1, scale: 1 }}
-        transition={{ duration: 0.5 }}
+      {/* Sleep Mode layer: true-transparent sleeping robot PNG (closed eyes, dimmed chest ring, floor shadow, zero black box) */}
+      <div
+        aria-hidden={!isSleeping}
+        className={`absolute inset-0 flex items-center justify-center transition-all duration-500 ease-out ${
+          isSleeping
+            ? 'opacity-100 translate-y-0 scale-100'
+            : 'opacity-0 translate-y-1 scale-[0.985] pointer-events-none'
+        }`}
       >
-        <div className="text-center text-white p-6 space-y-4">
-          <img
-            src={ZAINFIX}
-            alt="Muhammad Nadhil Arsy Al-Wafi portrait preview"
-            className="w-32 h-32 mx-auto rounded-2xl object-cover object-top border border-primary-400/40"
-          />
-          
-          <div>
-            <h3 className="text-heading-sm font-bold text-white mb-1">3D Robot Preview Unavailable</h3>
-            <p className="text-body-sm text-slate-200 mb-4 max-w-xs mx-auto">
-              {retryCount >= maxRetries 
-                ? 'Unable to load the interactive 3D robot after multiple attempts.'
-                : 'Failed to load the 3D scene on this device.'
-              }
-            </p>
-          </div>
+        <img
+          src={sleepImage}
+          alt={`${label} sleeping`}
+          className="w-full h-full object-contain select-none"
+        />
 
-          {/* Action Buttons */}
-          <div className="flex flex-col gap-2">
-            <InteractiveButton
-              onClick={handleRetry}
-              variant="accent"
-              size="sm"
-              disabled={loading}
-            >
-              Try Again
-            </InteractiveButton>
-            
+        {/* Restrained Zzz cue near upper-right of helmet (static, low-contrast, zero cartoon sticker feel) */}
+        <span
+          aria-hidden="true"
+          className="pointer-events-none select-none absolute top-[15%] right-[14%] font-cascadia text-[10px] sm:text-xs tracking-[0.22em] text-slate-400/75"
+        >
+          z z
+        </span>
+
+        {/* Quiet standby status indicator at bottom */}
+        <div
+          className={`absolute ${compactBadge ? 'bottom-1' : 'bottom-3'} left-1/2 -translate-x-1/2 inline-flex items-center gap-2 px-2.5 py-1 rounded-full bg-[#060010]/70 border border-white/10 text-[10px] sm:text-[11px] font-cascadia text-slate-300 backdrop-blur-sm whitespace-nowrap`}
+        >
+          <span className="w-1.5 h-1.5 rounded-full bg-slate-400 flex-shrink-0" aria-hidden="true" />
+          <span>{isReducedSleep ? 'Reduced Motion · Sleep' : '3D Sleep'}</span>
+          {(isReducedSleep || isErrorSleep) && enabled && (
             <button
               type="button"
-              className="text-caption-md text-slate-300 hover:text-white transition-colors duration-200"
-              onClick={() => {
-                setError(false);
-                onLoadStateChange?.({ loading: false, error: false, loaded: false, fallback: true });
-              }}
+              onClick={handleWakeRetry}
+              className="text-cyan-300 hover:text-[#00ffdc] font-semibold ml-0.5 focus:outline-none focus-visible:underline"
             >
-              Keep Static Portrait
+              Wake
             </button>
-          </div>
-
-          {/* Technical Details (for development) */}
-          {process.env.NODE_ENV === 'development' && (
-            <details className="mt-4 text-left">
-              <summary className="text-caption-sm text-dark-500 cursor-pointer hover:text-dark-300">
-                Technical Details
-              </summary>
-              <div className="mt-2 p-3 bg-dark-900/50 rounded-card-sm text-caption-sm text-dark-400">
-                <p>Attempts: {retryCount}/{maxRetries}</p>
-                <p>Connection: {connectionSpeed}</p>
-                <p>Timestamp: {new Date().toLocaleTimeString()}</p>
-              </div>
-            </details>
           )}
         </div>
-      </motion.div>
-    );
-  }
+      </div>
 
-  return (
-    <motion.div
-      initial={{ opacity: 0 }}
-      animate={{ opacity: 1 }}
-      transition={{ duration: 0.8 }}
-      className={className}
-    >
-    <Spline 
-      scene={scene} 
-      {...props}
-        onLoad={() => {
-          onLoadStateChange?.({ loading: false, error: false, loaded: true });
-        }}
-        onError={(err) => {
-          console.warn('Spline render error:', err);
-        setError(true);
-      }}
-    />
-    </motion.div>
+      {/* Awake transition / boot layer: true-transparent active robot PNG while Spline WebGL wakes up (zero black box) */}
+      <div
+        aria-hidden={isSleeping || sceneReady}
+        className={`absolute inset-0 flex items-center justify-center transition-opacity duration-500 ${
+          !isSleeping && !sceneReady ? 'opacity-100' : 'opacity-0 pointer-events-none'
+        }`}
+      >
+        <img
+          src={activeImage}
+          alt={label}
+          className="w-full h-full object-contain select-none"
+        />
+        {shouldMountWebGL && !sceneReady && (
+          <div
+            className={`absolute ${compactBadge ? 'bottom-1' : 'bottom-3'} left-1/2 -translate-x-1/2 inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-[#060010]/75 border border-cyan-400/35 text-[10px] sm:text-[11px] font-cascadia text-cyan-100 backdrop-blur-sm whitespace-nowrap`}
+          >
+            <span className="w-2 h-2 rounded-full border-2 border-[#00ffdc] border-t-transparent animate-spin" aria-hidden="true" />
+            <span>{retryCount > 0 ? `Waking 3D (${retryCount}/${maxRetries})...` : 'Waking 3D...'}</span>
+          </div>
+        )}
+      </div>
+
+      {/* Live interactive Spline WebGL canvas: smoothly fades in on wake and unmounts when sleeping */}
+      {shouldMountWebGL && Spline && (
+        <motion.div
+          initial={{ opacity: 0, filter: 'brightness(0.8)' }}
+          animate={{
+            opacity: sceneReady ? 1 : 0,
+            filter: sceneReady ? 'brightness(1)' : 'brightness(0.85)'
+          }}
+          transition={{ duration: 0.5, ease: 'easeOut' }}
+          className="relative z-10 w-full h-full"
+        >
+          <Spline
+            scene={scene}
+            {...props}
+            onLoad={() => {
+              setSceneReady(true);
+              setSlowFallback(false);
+              onLoadStateChange?.({ loading: false, error: false, loaded: true });
+            }}
+            onError={(err) => {
+              console.warn('Spline render error:', err);
+              setError(true);
+              setSceneReady(false);
+              onLoadStateChange?.({ loading: false, error: true, loaded: false });
+            }}
+          />
+        </motion.div>
+      )}
+    </div>
   );
 };
 
@@ -442,21 +437,21 @@ function App() {
             <Squares speed={0.3} squareSize={35} direction="diagonal" borderColor="rgba(255, 255, 255, 0.03)" hoverFillColor="rgba(31, 137, 187, 0.53)" />
           </div>
           
-          {/* 2. Tombol untuk mengaktifkan/menonaktifkan aset 3D dengan label jelas */}
+          {/* 2. Tombol eksplisit Disable 3D / Enable 3D dengan status jelas */}
           <button
             type="button"
             onClick={toggle3dAssets}
             aria-pressed={is3dEnabled}
-            aria-label={`Toggle 3D Assets (${is3dEnabled ? 'On' : 'Off'})`}
-            title={`Toggle 3D Assets (${is3dEnabled ? 'On' : 'Off'})`}
-            className={`fixed bottom-5 right-4 lg:top-24 lg:bottom-auto z-50 px-3 py-2.5 min-h-[44px] rounded-full border backdrop-blur-sm transition-all duration-300 ease-in-out hover:scale-105 flex items-center gap-2 text-xs font-semibold
+            aria-label={is3dEnabled ? 'Disable 3D mode' : 'Enable 3D mode'}
+            title={is3dEnabled ? 'Disable 3D (put robot into sleep mode)' : 'Enable 3D (wake interactive robot & lanyard)'}
+            className={`fixed bottom-5 right-4 lg:top-24 lg:bottom-auto z-50 px-3.5 py-2.5 min-h-[44px] min-w-[118px] justify-center rounded-full border backdrop-blur-sm transition-all duration-300 ease-in-out hover:scale-105 flex items-center gap-2 text-xs font-semibold
               ${is3dEnabled
-                ? 'bg-cyan-500/20 border-cyan-400 text-cyan-200 shadow-[0_0_12px_2px_#00ffdc80]'
-                : 'bg-slate-900/85 border-slate-600 text-slate-200'
+                ? 'bg-cyan-500/20 border-cyan-400 text-cyan-100 shadow-[0_0_12px_2px_#00ffdc66]'
+                : 'bg-slate-900/90 border-slate-500/70 text-slate-200 hover:border-cyan-400/60 hover:text-white'
               }`}
           >
-            <FaCube className="h-4 w-4" aria-hidden="true" />
-            <span>{is3dEnabled ? '3D: On' : '3D: Off'}</span>
+            <FaCube className={`h-3.5 w-3.5 ${is3dEnabled ? 'text-[#00ffdc]' : 'text-slate-400'}`} aria-hidden="true" />
+            <span>{is3dEnabled ? 'Disable 3D' : 'Enable 3D'}</span>
           </button>
 
           {/* HEADER FIXED DI ATAS MAIN */}
@@ -466,15 +461,14 @@ function App() {
           <main className="relative z-10">
             <ResponsiveWrapper className="max-content-width">
             {/* BAGIAN HERO */}
-            <section 
-              id="home" 
-              className={`hero-section flex flex-col lg:flex-row items-center gap-6 md:gap-8 lg:gap-16 pt-20 sm:pt-24 md:pt-32 lg:pt-0 pb-6 md:pb-12 lg:pb-32 min-h-auto lg:min-h-0 ${
+            <section
+              id="home"
+              className={`hero-section grid grid-cols-1 lg:grid-cols-12 items-center gap-3 sm:gap-5 lg:gap-4 xl:gap-5 pt-20 sm:pt-24 lg:pt-24 pb-8 md:pb-12 lg:pb-16 min-h-auto lg:min-h-[calc(100vh-3rem)] ${
                 isLandscapeMobile ? 'landscape:py-4' : ''
               }`}
             >
-              {/* Blok Teks - Full width di mobile, shared di desktop */}
-              <div className="w-full lg:flex-1 text-white space-y-2 md:space-y-3 lg:space-y-4 pt-2 md:pt-4 lg:pt-40 order-last lg:order-none px-3 sm:px-4 lg:px-0 text-center lg:text-left">
-                {/* ... konten teks hero ... */}
+              {/* KIRI (Desktop 6 cols) / BAWAH ROBOT RINGKAS (Mobile): Blok Teks & CTA Hero dominan */}
+              <div className="w-full lg:col-span-6 order-2 lg:order-1 text-white space-y-2.5 md:space-y-3.5 px-3 sm:px-4 lg:px-0 lg:pr-4 text-center lg:text-left relative z-20">
                 <motion.div initial={{ opacity: 0, scale: 0.8 }} animate={{ opacity: 1, scale: 1 }} transition={{ duration: 0.7, delay: 0.1, ease: "easeOut" }}>
                     <AnimatedGradientTextDemo />
                 </motion.div>
@@ -482,12 +476,12 @@ function App() {
                   initial={{ opacity: 0, x: -60 }} 
                   animate={{ opacity: 1, x: 0 }} 
                   transition={{ duration: 0.7, delay: 0.25, ease: "easeOut" }} 
-                  className="text-xl sm:text-2xl md:text-3xl lg:text-4xl xl:text-5xl font-moderniz font-black leading-tight tracking-tight select-none text-primary-400" 
+                  className="text-2xl sm:text-3xl md:text-4xl lg:text-[2.55rem] xl:text-[3.05rem] font-moderniz font-black leading-[1.12] tracking-tight select-none text-primary-400" 
                   style={{ textShadow: `2px 2px 0 #060010, 4px 4px 0 #9575ff, 0 4px 12px rgba(0,255,220,0.6), 0 1px 0 #00ffdc` }}
                 >
-                    <span className="block">WELCOME TO MY</span>
-                    <span className="block mt-1 md:mt-2 text-primary-400">
-                      PORTFOLIO
+                    <span className="block whitespace-nowrap">WELCOME TO</span>
+                    <span className="block mt-1 md:mt-2 text-primary-400 whitespace-nowrap">
+                      MY PORTFOLIO
                     </span>
                 </motion.h1>
                 <motion.div initial={{ opacity: 0, x: 60 }} animate={{ opacity: 1, x: 0 }} transition={{ duration: 0.7, delay: 0.4, ease: "easeOut" }}>
@@ -499,17 +493,17 @@ function App() {
                   transition={{ duration: 0.7, delay: 0.55, ease: "easeOut" }}
                   className="space-y-2 sm:space-y-3"
                 >
-                    <p className="text-xs sm:text-sm md:text-base lg:text-lg font-cascadia leading-relaxed text-white max-w-full lg:max-w-2xl mx-auto lg:mx-0">
+                    <p className="text-xs sm:text-sm md:text-base font-cascadia leading-relaxed text-white max-w-full lg:max-w-xl mx-auto lg:mx-0">
                       Informatics Engineering student at Institut Teknologi PLN (GPA 3.81/4.00) building institutional web platforms, warehouse digitization apps, and structured QA workflows. Open to software engineering, data/AI, and QA internship opportunities in 2027.
                     </p>
-                    <div className="flex flex-wrap gap-1 sm:gap-2 mt-2 sm:mt-3 justify-center lg:justify-start">
+                    <div className="flex flex-wrap gap-1.5 sm:gap-2 mt-2 sm:mt-3 justify-center lg:justify-start">
                       {['Full-Stack Web', 'Software QA', 'Data & AI', 'Cloud'].map((skill, i) => (
                         <motion.span
                           key={skill}
                           initial={{ opacity: 0, scale: 0.8 }}
                           animate={{ opacity: 1, scale: 1 }}
                           transition={{ duration: 0.3, delay: 0.8 + i * 0.1 }}
-                          className="px-2 py-1 sm:px-3 sm:py-1 bg-gradient-to-r from-primary-500/20 to-secondary-500/20 border border-primary-400/30 rounded-card-sm text-xs sm:text-sm md:text-base font-medium text-primary-200 backdrop-blur-sm select-none"
+                          className="px-2.5 py-1 bg-gradient-to-r from-primary-500/20 to-secondary-500/20 border border-primary-400/30 rounded-card-sm text-xs sm:text-sm font-medium text-primary-200 backdrop-blur-sm select-none"
                         >
                           {skill}
                         </motion.span>
@@ -532,12 +526,56 @@ function App() {
                 </motion.div>
               </div>
 
-              {/* 3. Render Lanyard hanya di desktop - tidak ada space kosong di mobile */}
-              {is3dEnabled && (
-                <div className="hidden lg:flex lg:flex-1 justify-center h-screen w-full order-first lg:order-none relative">
-                  <Lanyard position={[0, 0, 15]} gravity={[0, -40, 0]} fov={18} transparent={true} />
+              {/* TENGAH-KANAN (Desktop 3 cols) / BARIS VISUAL ATAS (Mobile: Robot + Static Lanyard berdampingan, zero layout jump) */}
+              <div
+                data-hero-robot-stage="true"
+                className="w-full lg:col-span-3 order-1 lg:order-2 flex items-center justify-center lg:justify-end gap-3 sm:gap-5 lg:gap-0 relative z-10 px-2 sm:px-4 lg:px-0 lg:pt-16 xl:pt-20"
+              >
+                <div className="w-[190px] sm:w-[230px] lg:w-full lg:max-w-[270px] xl:max-w-[290px] h-[205px] sm:h-[235px] lg:h-[365px] xl:h-[395px] flex items-center justify-center relative lg:translate-x-2 flex-shrink-0">
+                  <SafeSpline
+                    scene="https://prod.spline.design/FcZ66SFMX1YbF-0I/scene.splinecode"
+                    enabled={is3dEnabled}
+                    activeImage="/assets/robot-active-transparent.png"
+                    sleepImage="/assets/robot-sleep-transparent.png"
+                    label="Interactive Spline 3D Robot in Hero"
+                    lazyMount={true}
+                    compactBadge={true}
+                    onLoadStateChange={setSplineLoadState}
+                    className="w-full h-full"
+                  />
                 </div>
-              )}
+
+                {/* Mobile static transparent Lanyard beside Robot (tetap tampil di 3D On & 3D Off tanpa overflow atau layout jump) */}
+                <div
+                  data-hero-mobile-lanyard="true"
+                  className="flex lg:hidden w-[108px] sm:w-[130px] h-[205px] sm:h-[235px] items-start justify-center flex-shrink-0 -mt-2"
+                >
+                  <img
+                    src="/assets/lanyard-static-transparent.png"
+                    alt="Muhammad Nadhil Arsy Al-Wafi Lanyard ID Card"
+                    className={`w-full h-full object-contain select-none transition-all duration-500 ${
+                      is3dEnabled
+                        ? 'brightness-100 saturate-100 opacity-100'
+                        : 'brightness-[0.84] saturate-[0.72] opacity-95'
+                    }`}
+                  />
+                </div>
+              </div>
+
+              {/* KANAN (Desktop 3 cols): 3D Physics Lanyard saat 3D On <-> Static Transparent Lanyard identik saat 3D Off (zero layout jump) */}
+              <div
+                data-hero-lanyard-stage="true"
+                className="hidden lg:flex lg:col-span-3 lg:order-3 justify-center items-center h-[640px] xl:h-[700px] lg:-mt-4 w-full relative z-10 overflow-hidden"
+              >
+                <Lanyard
+                  position={[0, 0, 17.5]}
+                  gravity={[0, -40, 0]}
+                  fov={30}
+                  transparent={true}
+                  anchorX={0}
+                  enabled={is3dEnabled}
+                />
+              </div>
             </section>
 
             {/* BAGIAN ABOUT ME BARU */}
@@ -568,34 +606,35 @@ function App() {
                 </motion.div>
 
               <div data-scroll-reveal="section" className="flex flex-col md:flex-row items-center justify-center">
-                {/* 3. Render Spline secara kondisional */}
-                {is3dEnabled && (
-                  <motion.div
-                    data-scroll-parallax="true"
-                    initial={{ opacity: 0, scale: 0.8 }}
-                    whileInView={{ opacity: 1, scale: 1 }}
-                    viewport={{ once: true, amount: 0.3 }}
-                    transition={{ duration: 0.9, ease: "easeOut", delay: 0.2 }}
-                    className="md:w-1/3 flex justify-center"
-                  >
-                    <div className="w-full h-[420px] md:h-[530px] flex items-center justify-center">
-                      <SafeSpline 
-                        scene="https://prod.spline.design/FcZ66SFMX1YbF-0I/scene.splinecode" 
-                        className="w-full h-full"
-                      />
-                    </div>
-                  </motion.div>
-                )}
+                {/* Robot Spline tetap di posisi & ukuran yang sama; masuk Sleep Mode saat 3D Off (zero layout jump) */}
+                <motion.div
+                  data-scroll-parallax="true"
+                  initial={{ opacity: 0, scale: 0.8 }}
+                  whileInView={{ opacity: 1, scale: 1 }}
+                  viewport={{ once: true, amount: 0.3 }}
+                  transition={{ duration: 0.9, ease: "easeOut", delay: 0.2 }}
+                  className="md:w-1/3 flex justify-center"
+                >
+                  <div className="w-full h-[380px] md:h-[490px] flex items-center justify-center">
+                    <SafeSpline
+                      scene="https://prod.spline.design/FcZ66SFMX1YbF-0I/scene.splinecode"
+                      enabled={is3dEnabled}
+                      activeImage="/assets/robot-active-transparent.png"
+                      sleepImage="/assets/robot-sleep-transparent.png"
+                      label="Interactive Spline 3D Robot in About"
+                      lazyMount={true}
+                      className="w-full h-full"
+                    />
+                  </div>
+                </motion.div>
 
-                {/* KANAN: Teks & Tombol */}
-                {/* 4. Sesuaikan lebar kolom teks secara dinamis */}
+                {/* KANAN: Teks & Tombol, lebar tetap konstan agar tidak ada pergeseran kolom */}
                 <motion.div
                   initial={{ opacity: 0, x: -50 }}
                   whileInView={{ opacity: 1, x: 0 }}
                   viewport={{ once: true, amount: 0.3 }}
                   transition={{ duration: 0.9, ease: "easeOut" }}
-                  // Lebar berubah jika 3D dinonaktifkan
-                  className={`text-white text-center md:text-left px-4 md:px-8 transition-all duration-700 ${is3dEnabled ? 'md:w-1/2' : 'md:w-2/3'}`}
+                  className="text-white text-center md:text-left px-4 md:px-8 md:w-1/2"
                 >
                   <div className="space-y-6">
                     <p className="text-body-md text-white font-moderniz font-medium tracking-wide" style={{ textShadow: "2px 2px 0 #060010, 2px 2px 8px rgba(149,117,255,0.4)" }}>
@@ -824,17 +863,14 @@ function App() {
               <ProjectSection onProjectPreview={openProjectPreview} onStatsChange={handleStatsChange} />
             </section>
 
-            {/* BAGIAN CONTACT */}
-            {/* SECTION 6: ADVANCED CONTACT FORM */}
-            <section className="py-responsive-xl px-responsive-sm">
+            {/* BAGIAN CONTACT (Let's Build Something Useful is primary #contact destination) */}
+            <section id="contact" className="py-responsive-xl px-responsive-sm scroll-mt-24">
               <div className="max-w-6xl mx-auto">
-
-                
                 <AdvancedContactForm />
               </div>
             </section>
 
-            {/* SECTION 7: SIMPLE CONTACT (LEGACY) */}
+            {/* SECTION 7: GET IN TOUCH, DIRECT CHANNELS & PUBLIC COMMENTS (#get-in-touch) */}
             <Contact />
 
             {/* FOOTER */}

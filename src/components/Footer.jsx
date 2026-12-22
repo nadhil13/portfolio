@@ -69,7 +69,8 @@ const Footer = () => {
                 { href: '#home', label: 'Home' },
                 { href: '#about', label: 'About' },
                 { href: '#projects', label: 'Project' },
-                { href: '#contact', label: 'Contact' }
+                { href: '#contact', label: "Contact (Let's Build)" },
+                { href: '#get-in-touch', label: 'Get in Touch & Comments' }
               ].map((link) => (
                 <li key={link.href}>
                   <a

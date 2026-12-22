@@ -2,10 +2,9 @@ import portoImg from '../assets/images/porto.jpg';
 import perdanaImg from '../assets/images/perdana.jpg';
 import analogImg from '../assets/images/analog.jpg';
 import metnumImg from '../assets/images/metnum.jpg';
-import portraitImg from '../assets/images/ZAINFIX.png';
 
 export const DEFAULT_PROJECTS_CURATION = {
-  version: 4,
+  version: 5,
   updatedAt: '2026-12-22T00:00:00.000Z',
   defaultVisibleRepoKeys: [
     'IKU-KPI',
@@ -345,23 +344,24 @@ export const DEFAULT_PROJECTS_CURATION = {
       subtitle: 'Cursor-Reactive 3D Character Integration',
       period: '2025 - 2026',
       organization: 'Portfolio 3D Showcase',
-      metricSummary: 'Live in Preloader & About Section',
+      metricSummary: 'Live in Preloader, Hero & About',
       description:
-        'Interactive Spline 3D robot embedded in this portfolio with high-contrast loading states, portrait fallback, and reduced-motion support.',
+        'Interactive Spline 3D robot embedded across the Preloader, Hero centerpiece, and About section with instant render fallback and reduced-motion support.',
       problem:
         'Integrating an interactive 3D Spline mascot while keeping content readable and providing graceful fallbacks on slow networks.',
       role: 'Frontend & 3D integration developer.',
       tech: ['Spline', 'React', 'WebGL', 'Framer Motion'],
       outcomes: [
-        'Interactive cursor-reactive robot running live in both Preloader and About sections.',
-        'Equipped with timeout fallback to portrait image and explicit 3D On/Off toggle.'
+        'Interactive cursor-reactive robot running live in the Preloader, Hero centerpiece, and About section.',
+        'Equipped with instant static 3D render fallback, viewport-aware mounting, and explicit 3D On/Off toggle.'
       ],
       metrics: [],
-      image: portraitImg,
+      image: '/project-covers/spline-3d-robot.png',
+      coverFocalPoint: '50% 50%',
       internalOnly: false,
       liveUrl: '',
       html_url: '',
-      honestNote: 'Live interactive showcase running directly in the Preloader and About section of this site.'
+      honestNote: 'Live interactive showcase running directly in the Preloader, Hero, and About sections of this site.'
     },
     {
       id: 'manual-3d-lanyard-card',
@@ -387,7 +387,8 @@ export const DEFAULT_PROJECTS_CURATION = {
         'Wrapped in an error boundary with high-contrast loading and static fallback card.'
       ],
       metrics: [],
-      image: '/depan.png',
+      image: '/project-covers/lanyard-3d-card.png',
+      coverFocalPoint: '50% 42%',
       internalOnly: false,
       liveUrl: '',
       html_url: '',
@@ -585,7 +586,7 @@ export const CURATED_CERTIFICATES = [
     issuerCode: 'BEES',
     accent: '#00ffdc',
     date: 'Feb 2024',
-    validUntil: 'No expiry recorded',
+    validUntil: 'No expiry date',
     credentialId: '3986/E032/BEES/17/02/2024',
     verifyUrl: '',
     pdfPath: '',
