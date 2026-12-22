@@ -61,7 +61,8 @@ import {
   subscribeSiteSettings,
   saveSiteSettings,
   uploadNewCv,
-  DEFAULT_SITE_SETTINGS
+  DEFAULT_SITE_SETTINGS,
+  normalizeHighlights
 } from '../../services/settingsService';
 
 const NAV_ITEMS = [
@@ -1478,177 +1479,504 @@ const AdminDashboard = ({ onExitToPublic }) => {
             </div>
           )}
 
-          {/* 8. SETTINGS & CV UPLOAD */}
+          {/* 8. SETTINGS, ABOUT / GPA / QUOTE CMS & CV UPLOAD */}
           {activeTab === 'settings' && (
-            <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+            <div className="space-y-6">
+              <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+                <form
+                  onSubmit={async (e) => {
+                    e.preventDefault();
+                    const res = await saveSiteSettings(settingsDraft);
+                    notify({
+                      type: 'success',
+                      text: res.savedToFirestore
+                        ? 'Site profile & links synced realtime to Firestore Cloud.'
+                        : 'Site profile saved to local sync cache.'
+                    });
+                  }}
+                  className="lg:col-span-7 rounded-2xl bg-[#0b1124] border border-white/10 p-6 space-y-4 text-xs"
+                >
+                  <h2 className="text-lg font-bold text-white">Public Profile &amp; Links</h2>
+
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                    <div>
+                      <label className="block font-cascadia text-slate-300 mb-1">Full Name</label>
+                      <input
+                        type="text"
+                        value={settingsDraft.fullName}
+                        onChange={(e) => setSettingsDraft((p) => ({ ...p, fullName: e.target.value }))}
+                        className="w-full px-3 py-2.5 rounded-xl bg-[#070d1f] border border-white/15 text-white"
+                      />
+                    </div>
+                    <div>
+                      <label className="block font-cascadia text-slate-300 mb-1">Header Tagline</label>
+                      <input
+                        type="text"
+                        value={settingsDraft.tagline}
+                        onChange={(e) => setSettingsDraft((p) => ({ ...p, tagline: e.target.value }))}
+                        className="w-full px-3 py-2.5 rounded-xl bg-[#070d1f] border border-white/15 text-white"
+                      />
+                    </div>
+                    <div>
+                      <label className="block font-cascadia text-slate-300 mb-1">Primary Email</label>
+                      <input
+                        type="email"
+                        value={settingsDraft.email}
+                        onChange={(e) => setSettingsDraft((p) => ({ ...p, email: e.target.value }))}
+                        className="w-full px-3 py-2.5 rounded-xl bg-[#070d1f] border border-white/15 text-white"
+                      />
+                    </div>
+                    <div>
+                      <label className="block font-cascadia text-slate-300 mb-1">Location</label>
+                      <input
+                        type="text"
+                        value={settingsDraft.location}
+                        onChange={(e) => setSettingsDraft((p) => ({ ...p, location: e.target.value }))}
+                        className="w-full px-3 py-2.5 rounded-xl bg-[#070d1f] border border-white/15 text-white"
+                      />
+                    </div>
+                    <div>
+                      <label className="block font-cascadia text-slate-300 mb-1">LinkedIn URL</label>
+                      <input
+                        type="url"
+                        value={settingsDraft.linkedin}
+                        onChange={(e) => setSettingsDraft((p) => ({ ...p, linkedin: e.target.value }))}
+                        className="w-full px-3 py-2.5 rounded-xl bg-[#070d1f] border border-white/15 text-white"
+                      />
+                    </div>
+                    <div>
+                      <label className="block font-cascadia text-slate-300 mb-1">GitHub URL</label>
+                      <input
+                        type="url"
+                        value={settingsDraft.github}
+                        onChange={(e) => setSettingsDraft((p) => ({ ...p, github: e.target.value }))}
+                        className="w-full px-3 py-2.5 rounded-xl bg-[#070d1f] border border-white/15 text-white"
+                      />
+                    </div>
+                    <div>
+                      <label className="block font-cascadia text-slate-300 mb-1">Instagram URL</label>
+                      <input
+                        type="url"
+                        value={settingsDraft.instagram}
+                        onChange={(e) => setSettingsDraft((p) => ({ ...p, instagram: e.target.value }))}
+                        className="w-full px-3 py-2.5 rounded-xl bg-[#070d1f] border border-white/15 text-white"
+                      />
+                    </div>
+                    <div>
+                      <label className="block font-cascadia text-slate-300 mb-1">Instagram Handle</label>
+                      <input
+                        type="text"
+                        value={settingsDraft.instagramHandle}
+                        onChange={(e) =>
+                          setSettingsDraft((p) => ({ ...p, instagramHandle: e.target.value }))
+                        }
+                        className="w-full px-3 py-2.5 rounded-xl bg-[#070d1f] border border-white/15 text-white"
+                      />
+                    </div>
+                  </div>
+
+                  <div>
+                    <label className="block font-cascadia text-slate-300 mb-1">
+                      Availability Statement (shown in About &amp; Get in Touch)
+                    </label>
+                    <input
+                      type="text"
+                      value={settingsDraft.availability}
+                      onChange={(e) => setSettingsDraft((p) => ({ ...p, availability: e.target.value }))}
+                      className="w-full px-3 py-2.5 rounded-xl bg-[#070d1f] border border-white/15 text-white"
+                    />
+                  </div>
+
+                  <label className="inline-flex items-center gap-2 text-slate-200 cursor-pointer pt-1">
+                    <input
+                      type="checkbox"
+                      checked={Boolean(settingsDraft.default3dEnabled)}
+                      onChange={(e) =>
+                        setSettingsDraft((p) => ({ ...p, default3dEnabled: e.target.checked }))
+                      }
+                    />
+                    <span>Enable 3D Spline Robot &amp; Lanyard by default for visitors</span>
+                  </label>
+
+                  <div className="pt-2">
+                    <button
+                      type="submit"
+                      className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-[#00ffdc] text-[#060010] font-bold text-xs hover:bg-cyan-300"
+                    >
+                      <FaCheck />
+                      <span>Save Site Settings</span>
+                    </button>
+                  </div>
+                </form>
+
+                <div className="lg:col-span-5 rounded-2xl bg-[#0b1124] border border-white/10 p-6 space-y-4">
+                  <h2 className="text-lg font-bold text-white">CV Document (PDF)</h2>
+                  <p className="text-xs text-slate-300 leading-relaxed">
+                    Uploading a new PDF here immediately updates the public <strong>Download CV</strong> buttons across Hero, About, and Footer without redeploying.
+                  </p>
+
+                  <div className="p-4 rounded-xl bg-[#070d1f] border border-white/10 space-y-1 text-xs">
+                    <p className="font-semibold text-white break-all">{settings.cvFileName}</p>
+                    <p className="font-cascadia text-[11px] text-slate-400">
+                      Updated: {formatWib(settings.cvUpdatedAt)}
+                    </p>
+                    <a
+                      href={settings.resolvedCvUrl || settings.cvUrl}
+                      download={settings.cvFileName}
+                      className="inline-flex items-center gap-1.5 text-[#00ffdc] hover:underline pt-1"
+                    >
+                      <FaDownload className="w-3 h-3" />
+                      <span>Download Current CV</span>
+                    </a>
+                  </div>
+
+                  <label className="flex flex-col items-center justify-center gap-2 p-5 rounded-xl bg-[#141f3d] border border-dashed border-cyan-400/45 text-xs text-cyan-100 hover:border-[#00ffdc] cursor-pointer">
+                    <FaCloudUploadAlt className="text-2xl text-[#00ffdc]" />
+                    <span>{cvUploading ? `Uploading CV (${cvUploadPct}%)...` : 'Select New CV PDF (max 5 MB · Free Cloud)'}</span>
+                    <input
+                      type="file"
+                      accept="application/pdf"
+                      className="hidden"
+                      disabled={cvUploading}
+                      onChange={async (e) => {
+                        const file = e.target.files?.[0];
+                        if (!file) return;
+                        setCvUploading(true);
+                        setCvUploadPct(10);
+                        try {
+                          await uploadNewCv(file, setCvUploadPct);
+                          notify({ type: 'success', text: `Public CV updated to ${file.name}.` });
+                        } catch (err) {
+                          notify({ type: 'error', text: err?.message || 'CV upload failed.' });
+                        } finally {
+                          setCvUploading(false);
+                          e.target.value = '';
+                        }
+                      }}
+                    />
+                  </label>
+                </div>
+              </div>
+
+              {/* NEW CMS: Editable About Section, GPA Card & Quote (Realtime Firestore Sync) */}
               <form
+                id="admin-about-gpa-cms"
                 onSubmit={async (e) => {
                   e.preventDefault();
-                  await saveSiteSettings(settingsDraft);
-                  notify({ type: 'success', text: 'Site settings saved and broadcast realtime.' });
+                  const cleanedPayload = {
+                    ...settingsDraft,
+                    aboutHighlights: normalizeHighlights(settingsDraft.aboutHighlights)
+                  };
+                  const res = await saveSiteSettings(cleanedPayload);
+                  notify({
+                    type: 'success',
+                    text: res.savedToFirestore
+                      ? 'About, GPA & Quote published realtime to Firestore Cloud.'
+                      : 'About, GPA & Quote saved locally (verify email for global cloud sync).'
+                  });
                 }}
-                className="lg:col-span-7 rounded-2xl bg-[#0b1124] border border-white/10 p-6 space-y-4 text-xs"
+                className="rounded-2xl bg-[#0b1124] border border-cyan-400/25 p-6 space-y-5 text-xs"
               >
-                <h2 className="text-lg font-bold text-white">Public Profile &amp; Links</h2>
+                <div className="flex flex-wrap items-start justify-between gap-4 border-b border-white/10 pb-4">
+                  <div className="space-y-1">
+                    <p className="font-cascadia text-[11px] uppercase tracking-wider text-[#00ffdc]">
+                      Live Content CMS · Realtime Firestore
+                    </p>
+                    <h2 className="text-lg font-bold text-white">
+                      About Section, GPA Card &amp; Quote Editor
+                    </h2>
+                    <p className="text-slate-300">
+                      Edit your GPA stat card, Hero intro summary, About greeting, bio paragraphs, highlight badges, and closing quote. Changes apply immediately on the public site without redeploying.
+                    </p>
+                  </div>
 
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                  <div>
-                    <label className="block font-cascadia text-slate-300 mb-1">Full Name</label>
+                  {/* Live GPA & Quote Mini Preview */}
+                  <div className="rounded-xl bg-[#070d1f] border border-white/10 px-4 py-3 min-w-[240px] max-w-sm space-y-1">
+                    <div className="flex items-baseline justify-between gap-4">
+                      <span className="font-cascadia text-[10px] uppercase tracking-wider text-slate-400">
+                        {settingsDraft.gpaTitle || DEFAULT_SITE_SETTINGS.gpaTitle}
+                      </span>
+                      <span className="font-moderniz text-xl font-black text-[#00ffdc] tabular-nums">
+                        {settingsDraft.gpaValue || DEFAULT_SITE_SETTINGS.gpaValue}
+                      </span>
+                    </div>
+                    <p className="text-[11px] text-slate-300 truncate">
+                      {settingsDraft.gpaDescription || DEFAULT_SITE_SETTINGS.gpaDescription}
+                    </p>
+                  </div>
+                </div>
+
+                {/* Row 1: GPA Card Fields */}
+                <div className="grid grid-cols-1 md:grid-cols-12 gap-4">
+                  <div className="md:col-span-3">
+                    <label htmlFor="cms-gpa-value" className="block font-cascadia text-slate-300 mb-1">
+                      GPA Value
+                    </label>
                     <input
+                      id="cms-gpa-value"
                       type="text"
-                      value={settingsDraft.fullName}
-                      onChange={(e) => setSettingsDraft((p) => ({ ...p, fullName: e.target.value }))}
-                      className="w-full px-3 py-2.5 rounded-xl bg-[#070d1f] border border-white/15 text-white"
+                      value={settingsDraft.gpaValue ?? DEFAULT_SITE_SETTINGS.gpaValue}
+                      onChange={(e) => setSettingsDraft((p) => ({ ...p, gpaValue: e.target.value }))}
+                      placeholder="3.81"
+                      className="w-full px-3 py-2.5 rounded-xl bg-[#070d1f] border border-white/15 text-white font-cascadia"
                     />
                   </div>
-                  <div>
-                    <label className="block font-cascadia text-slate-300 mb-1">Header Tagline</label>
+                  <div className="md:col-span-4">
+                    <label htmlFor="cms-gpa-title" className="block font-cascadia text-slate-300 mb-1">
+                      GPA Card Title
+                    </label>
                     <input
+                      id="cms-gpa-title"
                       type="text"
-                      value={settingsDraft.tagline}
-                      onChange={(e) => setSettingsDraft((p) => ({ ...p, tagline: e.target.value }))}
+                      value={settingsDraft.gpaTitle ?? DEFAULT_SITE_SETTINGS.gpaTitle}
+                      onChange={(e) => setSettingsDraft((p) => ({ ...p, gpaTitle: e.target.value }))}
+                      placeholder="ITPLN GPA / 4.00"
                       className="w-full px-3 py-2.5 rounded-xl bg-[#070d1f] border border-white/15 text-white"
                     />
                   </div>
-                  <div>
-                    <label className="block font-cascadia text-slate-300 mb-1">Primary Email</label>
+                  <div className="md:col-span-5">
+                    <label htmlFor="cms-gpa-desc" className="block font-cascadia text-slate-300 mb-1">
+                      GPA Card Subtitle
+                    </label>
                     <input
-                      type="email"
-                      value={settingsDraft.email}
-                      onChange={(e) => setSettingsDraft((p) => ({ ...p, email: e.target.value }))}
-                      className="w-full px-3 py-2.5 rounded-xl bg-[#070d1f] border border-white/15 text-white"
-                    />
-                  </div>
-                  <div>
-                    <label className="block font-cascadia text-slate-300 mb-1">Location</label>
-                    <input
+                      id="cms-gpa-desc"
                       type="text"
-                      value={settingsDraft.location}
-                      onChange={(e) => setSettingsDraft((p) => ({ ...p, location: e.target.value }))}
-                      className="w-full px-3 py-2.5 rounded-xl bg-[#070d1f] border border-white/15 text-white"
-                    />
-                  </div>
-                  <div>
-                    <label className="block font-cascadia text-slate-300 mb-1">LinkedIn URL</label>
-                    <input
-                      type="url"
-                      value={settingsDraft.linkedin}
-                      onChange={(e) => setSettingsDraft((p) => ({ ...p, linkedin: e.target.value }))}
-                      className="w-full px-3 py-2.5 rounded-xl bg-[#070d1f] border border-white/15 text-white"
-                    />
-                  </div>
-                  <div>
-                    <label className="block font-cascadia text-slate-300 mb-1">GitHub URL</label>
-                    <input
-                      type="url"
-                      value={settingsDraft.github}
-                      onChange={(e) => setSettingsDraft((p) => ({ ...p, github: e.target.value }))}
-                      className="w-full px-3 py-2.5 rounded-xl bg-[#070d1f] border border-white/15 text-white"
-                    />
-                  </div>
-                  <div>
-                    <label className="block font-cascadia text-slate-300 mb-1">Instagram URL</label>
-                    <input
-                      type="url"
-                      value={settingsDraft.instagram}
-                      onChange={(e) => setSettingsDraft((p) => ({ ...p, instagram: e.target.value }))}
-                      className="w-full px-3 py-2.5 rounded-xl bg-[#070d1f] border border-white/15 text-white"
-                    />
-                  </div>
-                  <div>
-                    <label className="block font-cascadia text-slate-300 mb-1">Instagram Handle</label>
-                    <input
-                      type="text"
-                      value={settingsDraft.instagramHandle}
+                      value={settingsDraft.gpaDescription ?? DEFAULT_SITE_SETTINGS.gpaDescription}
                       onChange={(e) =>
-                        setSettingsDraft((p) => ({ ...p, instagramHandle: e.target.value }))
+                        setSettingsDraft((p) => ({ ...p, gpaDescription: e.target.value }))
+                      }
+                      placeholder="Informatics Engineering · SAQ Lab since Aug 2024"
+                      className="w-full px-3 py-2.5 rounded-xl bg-[#070d1f] border border-white/15 text-white"
+                    />
+                  </div>
+                </div>
+
+                {/* Row 2: Hero Intro & About Subheadline */}
+                <div className="grid grid-cols-1 md:grid-cols-12 gap-4">
+                  <div className="md:col-span-7">
+                    <label htmlFor="cms-hero-summary" className="block font-cascadia text-slate-300 mb-1">
+                      Hero Bio Summary (under WELCOME TO MY PORTFOLIO)
+                    </label>
+                    <textarea
+                      id="cms-hero-summary"
+                      rows={2}
+                      value={settingsDraft.heroSummary ?? DEFAULT_SITE_SETTINGS.heroSummary}
+                      onChange={(e) =>
+                        setSettingsDraft((p) => ({ ...p, heroSummary: e.target.value }))
+                      }
+                      className="w-full px-3 py-2.5 rounded-xl bg-[#070d1f] border border-white/15 text-white leading-relaxed"
+                    />
+                  </div>
+                  <div className="md:col-span-5">
+                    <label htmlFor="cms-about-sub" className="block font-cascadia text-slate-300 mb-1">
+                      About Section Subheadline (under ABOUT ME marquee)
+                    </label>
+                    <input
+                      id="cms-about-sub"
+                      type="text"
+                      value={settingsDraft.aboutSubheadline ?? DEFAULT_SITE_SETTINGS.aboutSubheadline}
+                      onChange={(e) =>
+                        setSettingsDraft((p) => ({ ...p, aboutSubheadline: e.target.value }))
                       }
                       className="w-full px-3 py-2.5 rounded-xl bg-[#070d1f] border border-white/15 text-white"
                     />
                   </div>
                 </div>
 
-                <div>
-                  <label className="block font-cascadia text-slate-300 mb-1">
-                    Availability Statement
-                  </label>
-                  <input
-                    type="text"
-                    value={settingsDraft.availability}
-                    onChange={(e) => setSettingsDraft((p) => ({ ...p, availability: e.target.value }))}
-                    className="w-full px-3 py-2.5 rounded-xl bg-[#070d1f] border border-white/15 text-white"
-                  />
+                {/* Row 3: Greeting & Display Name */}
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+                  <div>
+                    <label htmlFor="cms-about-greeting" className="block font-cascadia text-slate-300 mb-1">
+                      About Greeting
+                    </label>
+                    <input
+                      id="cms-about-greeting"
+                      type="text"
+                      value={settingsDraft.aboutGreeting ?? DEFAULT_SITE_SETTINGS.aboutGreeting}
+                      onChange={(e) =>
+                        setSettingsDraft((p) => ({ ...p, aboutGreeting: e.target.value }))
+                      }
+                      placeholder="Hello, I'm"
+                      className="w-full px-3 py-2.5 rounded-xl bg-[#070d1f] border border-white/15 text-white"
+                    />
+                  </div>
+                  <div>
+                    <label htmlFor="cms-about-name1" className="block font-cascadia text-slate-300 mb-1">
+                      Heading Name Line 1
+                    </label>
+                    <input
+                      id="cms-about-name1"
+                      type="text"
+                      value={settingsDraft.aboutNameLine1 ?? DEFAULT_SITE_SETTINGS.aboutNameLine1}
+                      onChange={(e) =>
+                        setSettingsDraft((p) => ({ ...p, aboutNameLine1: e.target.value }))
+                      }
+                      className="w-full px-3 py-2.5 rounded-xl bg-[#070d1f] border border-white/15 text-white"
+                    />
+                  </div>
+                  <div>
+                    <label htmlFor="cms-about-name2" className="block font-cascadia text-slate-300 mb-1">
+                      Heading Name Line 2
+                    </label>
+                    <input
+                      id="cms-about-name2"
+                      type="text"
+                      value={settingsDraft.aboutNameLine2 ?? DEFAULT_SITE_SETTINGS.aboutNameLine2}
+                      onChange={(e) =>
+                        setSettingsDraft((p) => ({ ...p, aboutNameLine2: e.target.value }))
+                      }
+                      className="w-full px-3 py-2.5 rounded-xl bg-[#070d1f] border border-white/15 text-white"
+                    />
+                  </div>
                 </div>
 
-                <label className="inline-flex items-center gap-2 text-slate-200 cursor-pointer pt-1">
-                  <input
-                    type="checkbox"
-                    checked={Boolean(settingsDraft.default3dEnabled)}
-                    onChange={(e) =>
-                      setSettingsDraft((p) => ({ ...p, default3dEnabled: e.target.checked }))
-                    }
-                  />
-                  <span>Enable 3D Spline Robot &amp; Lanyard by default for visitors</span>
-                </label>
+                {/* Row 4: About Paragraphs */}
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                  <div>
+                    <label htmlFor="cms-about-p1" className="block font-cascadia text-slate-300 mb-1">
+                      About Paragraph 1 (Education &amp; Lab Role)
+                    </label>
+                    <textarea
+                      id="cms-about-p1"
+                      rows={4}
+                      value={settingsDraft.aboutParagraph1 ?? DEFAULT_SITE_SETTINGS.aboutParagraph1}
+                      onChange={(e) =>
+                        setSettingsDraft((p) => ({ ...p, aboutParagraph1: e.target.value }))
+                      }
+                      className="w-full px-3 py-2.5 rounded-xl bg-[#070d1f] border border-white/15 text-white leading-relaxed"
+                    />
+                  </div>
+                  <div>
+                    <label htmlFor="cms-about-p2" className="block font-cascadia text-slate-300 mb-1">
+                      About Paragraph 2 (Internships, QA &amp; Highlights)
+                    </label>
+                    <textarea
+                      id="cms-about-p2"
+                      rows={4}
+                      value={settingsDraft.aboutParagraph2 ?? DEFAULT_SITE_SETTINGS.aboutParagraph2}
+                      onChange={(e) =>
+                        setSettingsDraft((p) => ({ ...p, aboutParagraph2: e.target.value }))
+                      }
+                      className="w-full px-3 py-2.5 rounded-xl bg-[#070d1f] border border-white/15 text-white leading-relaxed"
+                    />
+                  </div>
+                </div>
 
-                <div className="pt-2">
+                {/* Row 5: Highlight Badges & Quote */}
+                <div className="grid grid-cols-1 md:grid-cols-12 gap-4">
+                  <div className="md:col-span-5 space-y-2">
+                    <label htmlFor="cms-about-highlights" className="block font-cascadia text-slate-300">
+                      About Highlight Badges (comma or newline separated)
+                    </label>
+                    <textarea
+                      id="cms-about-highlights"
+                      rows={2}
+                      value={
+                        Array.isArray(settingsDraft.aboutHighlights)
+                          ? settingsDraft.aboutHighlights.join(', ')
+                          : settingsDraft.aboutHighlights ??
+                            DEFAULT_SITE_SETTINGS.aboutHighlights.join(', ')
+                      }
+                      onChange={(e) =>
+                        setSettingsDraft((p) => ({ ...p, aboutHighlights: e.target.value }))
+                      }
+                      className="w-full px-3 py-2 rounded-xl bg-[#070d1f] border border-white/15 text-white"
+                    />
+                    <div className="flex flex-wrap gap-1.5">
+                      {normalizeHighlights(settingsDraft.aboutHighlights).map((chip) => (
+                        <span
+                          key={chip}
+                          className="px-2 py-0.5 rounded bg-[#141f3d] border border-cyan-400/30 text-[10px] text-cyan-100"
+                        >
+                          {chip}
+                        </span>
+                      ))}
+                    </div>
+                  </div>
+
+                  <div className="md:col-span-5">
+                    <label htmlFor="cms-about-quote" className="block font-cascadia text-slate-300 mb-1">
+                      Closing Quote Text
+                    </label>
+                    <input
+                      id="cms-about-quote"
+                      type="text"
+                      value={settingsDraft.aboutQuote ?? DEFAULT_SITE_SETTINGS.aboutQuote}
+                      onChange={(e) =>
+                        setSettingsDraft((p) => ({ ...p, aboutQuote: e.target.value }))
+                      }
+                      placeholder="Success follows those who put in the effort."
+                      className="w-full px-3 py-2.5 rounded-xl bg-[#070d1f] border border-white/15 text-white"
+                    />
+                  </div>
+
+                  <div className="md:col-span-2">
+                    <label htmlFor="cms-about-quote-author" className="block font-cascadia text-slate-300 mb-1">
+                      Quote Author
+                    </label>
+                    <input
+                      id="cms-about-quote-author"
+                      type="text"
+                      value={settingsDraft.aboutQuoteAuthor ?? DEFAULT_SITE_SETTINGS.aboutQuoteAuthor}
+                      onChange={(e) =>
+                        setSettingsDraft((p) => ({ ...p, aboutQuoteAuthor: e.target.value }))
+                      }
+                      placeholder="Nadhil Arsy"
+                      className="w-full px-3 py-2.5 rounded-xl bg-[#070d1f] border border-white/15 text-white"
+                    />
+                  </div>
+                </div>
+
+                <div className="flex flex-wrap items-center justify-between gap-3 pt-2 border-t border-white/10">
                   <button
                     type="submit"
-                    className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-[#00ffdc] text-[#060010] font-bold text-xs hover:bg-cyan-300"
+                    className="inline-flex items-center gap-2 px-5 py-2.5 min-h-[42px] rounded-xl bg-[#00ffdc] text-[#060010] font-bold text-xs hover:bg-cyan-300"
                   >
                     <FaCheck />
-                    <span>Save Site Settings</span>
+                    <span>Save About, GPA &amp; Quote Realtime</span>
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setConfirmState({
+                        title: 'Reset About, GPA & Quote to Defaults',
+                        message:
+                          'Restore GPA card, Hero summary, About bio paragraphs, badges, and quote back to the original verified defaults?',
+                        confirmLabel: 'Reset Content',
+                        onConfirm: async () => {
+                          const restored = {
+                            ...settingsDraft,
+                            heroSummary: DEFAULT_SITE_SETTINGS.heroSummary,
+                            gpaValue: DEFAULT_SITE_SETTINGS.gpaValue,
+                            gpaTitle: DEFAULT_SITE_SETTINGS.gpaTitle,
+                            gpaDescription: DEFAULT_SITE_SETTINGS.gpaDescription,
+                            aboutSubheadline: DEFAULT_SITE_SETTINGS.aboutSubheadline,
+                            aboutGreeting: DEFAULT_SITE_SETTINGS.aboutGreeting,
+                            aboutNameLine1: DEFAULT_SITE_SETTINGS.aboutNameLine1,
+                            aboutNameLine2: DEFAULT_SITE_SETTINGS.aboutNameLine2,
+                            aboutParagraph1: DEFAULT_SITE_SETTINGS.aboutParagraph1,
+                            aboutParagraph2: DEFAULT_SITE_SETTINGS.aboutParagraph2,
+                            aboutHighlights: [...DEFAULT_SITE_SETTINGS.aboutHighlights],
+                            aboutQuote: DEFAULT_SITE_SETTINGS.aboutQuote,
+                            aboutQuoteAuthor: DEFAULT_SITE_SETTINGS.aboutQuoteAuthor
+                          };
+                          setSettingsDraft(restored);
+                          await saveSiteSettings(restored);
+                          notify({
+                            type: 'success',
+                            text: 'Restored About, GPA & Quote to verified defaults.'
+                          });
+                        }
+                      })
+                    }
+                    className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-[#070d1f] border border-white/15 text-xs text-slate-300 hover:border-amber-400/50 hover:text-amber-200"
+                  >
+                    <FaUndo className="w-3 h-3" />
+                    <span>Reset to Defaults</span>
                   </button>
                 </div>
               </form>
-
-              <div className="lg:col-span-5 rounded-2xl bg-[#0b1124] border border-white/10 p-6 space-y-4">
-                <h2 className="text-lg font-bold text-white">CV Document (PDF)</h2>
-                <p className="text-xs text-slate-300 leading-relaxed">
-                  Uploading a new PDF here immediately updates the public <strong>Download CV</strong> buttons across Hero, About, and Footer without redeploying.
-                </p>
-
-                <div className="p-4 rounded-xl bg-[#070d1f] border border-white/10 space-y-1 text-xs">
-                  <p className="font-semibold text-white break-all">{settings.cvFileName}</p>
-                  <p className="font-cascadia text-[11px] text-slate-400">
-                    Updated: {formatWib(settings.cvUpdatedAt)}
-                  </p>
-                  <a
-                    href={settings.resolvedCvUrl || settings.cvUrl}
-                    download={settings.cvFileName}
-                    className="inline-flex items-center gap-1.5 text-[#00ffdc] hover:underline pt-1"
-                  >
-                    <FaDownload className="w-3 h-3" />
-                    <span>Download Current CV</span>
-                  </a>
-                </div>
-
-                <label className="flex flex-col items-center justify-center gap-2 p-5 rounded-xl bg-[#141f3d] border border-dashed border-cyan-400/45 text-xs text-cyan-100 hover:border-[#00ffdc] cursor-pointer">
-                  <FaCloudUploadAlt className="text-2xl text-[#00ffdc]" />
-                  <span>{cvUploading ? `Uploading CV (${cvUploadPct}%)...` : 'Select New CV PDF (max 5 MB · Free Cloud)'}</span>
-                  <input
-                    type="file"
-                    accept="application/pdf"
-                    className="hidden"
-                    disabled={cvUploading}
-                    onChange={async (e) => {
-                      const file = e.target.files?.[0];
-                      if (!file) return;
-                      setCvUploading(true);
-                      setCvUploadPct(10);
-                      try {
-                        await uploadNewCv(file, setCvUploadPct);
-                        notify({ type: 'success', text: `Public CV updated to ${file.name}.` });
-                      } catch (err) {
-                        notify({ type: 'error', text: err?.message || 'CV upload failed.' });
-                      } finally {
-                        setCvUploading(false);
-                        e.target.value = '';
-                      }
-                    }}
-                  />
-                </label>
-              </div>
             </div>
           )}
         </main>

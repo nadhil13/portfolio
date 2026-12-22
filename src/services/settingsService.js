@@ -27,6 +27,27 @@ export const DEFAULT_SITE_SETTINGS = {
   education: 'Informatics Engineering, ITPLN',
   availability: 'Open to software engineering, data/AI, and QA internship opportunities in 2027.',
   availabilityShort: 'Open to 2027 Internships',
+  heroSummary:
+    'Informatics Engineering student at Institut Teknologi PLN (GPA 3.81/4.00) building institutional web platforms, warehouse digitization apps, and structured QA workflows. Open to software engineering, data/AI, and QA internship opportunities in 2027.',
+  gpaValue: '3.81',
+  gpaTitle: 'ITPLN GPA / 4.00',
+  gpaDescription: 'Informatics Engineering · SAQ Lab since Aug 2024',
+  aboutSubheadline: 'Software Engineering · Quality Assurance · Cloud & Data',
+  aboutGreeting: "Hello, I'm",
+  aboutNameLine1: 'Muhammad Nadhil',
+  aboutNameLine2: 'Arsy Al-Wafi',
+  aboutParagraph1:
+    'Final-year Informatics Engineering student at Institut Teknologi PLN (GPA 3.81/4.00, expected 2027) and Laboratory Assistant at the Software Architecture & Quality (SAQ) Lab since Aug 2024.',
+  aboutParagraph2:
+    'Experienced as a Software Development Intern at PRP ITPLN (Sep-Dec 2026, building PERFORMA ITPLN for 22 work units) and an Intern at PT PLN (Persero) ULP Tabing (Feb 2026, awarded for the Warehouse Material Return Application), alongside structured batch QA on SIPETRI and serving as Google Student Ambassador (Class of 2025).',
+  aboutHighlights: [
+    'PRP ITPLN Intern',
+    'SAQ Lab Assistant',
+    'PLN ULP Tabing Awardee',
+    'Google Student Ambassador'
+  ],
+  aboutQuote: 'Success follows those who put in the effort.',
+  aboutQuoteAuthor: 'Nadhil Arsy',
   default3dEnabled: true,
   cvUrl: '/certificates/cv.pdf',
   cvFileName: 'CV_Muhammad_Nadhil_Arsy_Al-Wafi.pdf',
@@ -34,6 +55,19 @@ export const DEFAULT_SITE_SETTINGS = {
   cvUpdatedAt: '2026-12-22T00:00:00.000Z',
   updatedAt: '2026-12-22T00:00:00.000Z'
 };
+
+export function normalizeHighlights(raw) {
+  if (Array.isArray(raw)) {
+    return raw.map((s) => String(s || '').trim()).filter(Boolean);
+  }
+  if (typeof raw === 'string') {
+    return raw
+      .split(/[\n,]+/)
+      .map((s) => s.trim())
+      .filter(Boolean);
+  }
+  return [...DEFAULT_SITE_SETTINGS.aboutHighlights];
+}
 
 function readLocalSettings() {
   try {
@@ -151,6 +185,9 @@ export async function saveSiteSettings(partial) {
   const next = {
     ...readLocalSettings(),
     ...partial,
+    ...(partial?.aboutHighlights !== undefined
+      ? { aboutHighlights: normalizeHighlights(partial.aboutHighlights) }
+      : {}),
     updatedAt: new Date().toISOString()
   };
   writeLocalSettings(next);

@@ -4,6 +4,7 @@ import { FaShieldAlt } from 'react-icons/fa';
 import bangzenLogo from '../assets/images/BGZENBGIJObulat.png';
 import { useNavbar } from '../contexts/NavbarContext';
 import { useAdmin } from '../contexts/AdminContext';
+import { subscribeSiteSettings, DEFAULT_SITE_SETTINGS } from '../services/settingsService';
 import AdminLogin from './AdminLogin';
 
 const CLIP_PATH =
@@ -12,7 +13,11 @@ const CLIP_PATH =
 const Header = () => {
   const [isMenuOpen, setIsMenuOpen] = useState(false);
   const [isScrolled, setIsScrolled] = useState(false);
+  const [activeSection, setActiveSection] = useState('home');
+  const [siteSettings, setSiteSettings] = useState(DEFAULT_SITE_SETTINGS);
   const [showAdminLogin, setShowAdminLogin] = useState(false);
+
+  useEffect(() => subscribeSiteSettings(setSiteSettings), []);
 
   const { isNavbarVisible, hideNavbar, showNavbar } = useNavbar();
   const { isAuthenticated } = useAdmin();
@@ -23,11 +28,41 @@ const Header = () => {
   };
 
   useEffect(() => {
-    const handleScroll = () => {
+    let rafId = 0;
+    const updateActive = () => {
+      rafId = 0;
       setIsScrolled(window.scrollY > 0);
+      const probeY = window.scrollY + 190;
+      const sections = [
+        { id: 'home', el: document.getElementById('home') },
+        { id: 'about', el: document.getElementById('about') },
+        { id: 'projects', el: document.getElementById('projects') || document.getElementById('project') },
+        { id: 'contact', el: document.getElementById('contact') },
+        { id: 'contact', el: document.getElementById('get-in-touch') }
+      ].filter((s) => Boolean(s.el));
+
+      let current = 'home';
+      for (const s of sections) {
+        const top = s.el.getBoundingClientRect().top + window.scrollY;
+        if (probeY >= top) {
+          current = s.id;
+        }
+      }
+      setActiveSection(current);
     };
-    window.addEventListener('scroll', handleScroll);
-    return () => window.removeEventListener('scroll', handleScroll);
+
+    const handleScroll = () => {
+      if (!rafId) rafId = window.requestAnimationFrame(updateActive);
+    };
+
+    updateActive();
+    window.addEventListener('scroll', handleScroll, { passive: true });
+    window.addEventListener('resize', handleScroll, { passive: true });
+    return () => {
+      if (rafId) window.cancelAnimationFrame(rafId);
+      window.removeEventListener('scroll', handleScroll);
+      window.removeEventListener('resize', handleScroll);
+    };
   }, []);
 
   const handleAdminAccess = () => {
@@ -50,17 +85,31 @@ const Header = () => {
     showNavbar();
   };
 
-  const NavLink = ({ href, children }) => (
-    <li>
-      <a
-        href={href}
-        className="relative block text-white font-[Rubik] font-bold text-base tracking-wider py-2 transition-transform duration-300 hover:scale-110 group"
-      >
-        {children}
-        <span className="absolute bottom-1 left-0 block h-[2px] w-0 bg-[#00ffdc] transition-all duration-500 group-hover:w-full"></span>
-      </a>
-    </li>
-  );
+  const NavLink = ({ href, sectionId, children }) => {
+    const isActive = activeSection === sectionId;
+    return (
+      <li>
+        <a
+          href={href}
+          aria-current={isActive ? 'page' : undefined}
+          className={`relative block font-[Rubik] font-bold text-base tracking-wider py-2 transition-colors duration-200 group ${
+            isActive ? 'text-[#00ffdc]' : 'text-white hover:text-cyan-200'
+          }`}
+        >
+          {children}
+          {isActive ? (
+            <motion.span
+              layoutId="header-active-nav"
+              transition={{ type: 'spring', stiffness: 380, damping: 32 }}
+              className="absolute bottom-0.5 left-0 right-0 h-[2px] rounded-full bg-[#00ffdc] shadow-[0_0_8px_rgba(0,255,220,0.75)]"
+            />
+          ) : (
+            <span className="absolute bottom-0.5 left-0 block h-[2px] w-0 bg-[#00ffdc]/70 transition-all duration-300 group-hover:w-full" />
+          )}
+        </a>
+      </li>
+    );
+  };
 
   return (
     <>
@@ -167,8 +216,8 @@ const Header = () => {
                 <div className="hidden w-full md:flex items-center justify-around">
                   {/* Desktop: Left Navigation */}
                   <ul className="flex items-center list-none gap-x-20">
-                    <NavLink href="#home">Home</NavLink>
-                    <NavLink href="#about">About</NavLink>
+                    <NavLink href="#home" sectionId="home">Home</NavLink>
+                    <NavLink href="#about" sectionId="about">About</NavLink>
                   </ul>
                   
                   {/* Desktop: Center Logo & Text */}
@@ -176,10 +225,10 @@ const Header = () => {
                     <img src={bangzenLogo} alt="Muhammad Nadhil Arsy Al-Wafi Logo" className="h-11 w-11 flex-shrink-0" />
                     <div className="block leading-tight">
                       <span className="block font-moderniz text-sm lg:text-base text-[#00ffdc] leading-snug">
-                        Muhammad Nadhil Arsy Al-Wafi
+                        {siteSettings.fullName || DEFAULT_SITE_SETTINGS.fullName}
                       </span>
                       <span className="block font-cascadia text-[11px] text-cyan-100 leading-snug mt-0.5">
-                        Software Engineering · Data/AI · QA
+                        {siteSettings.tagline || DEFAULT_SITE_SETTINGS.tagline}
                       </span>
                     </div>
                   </a>
@@ -187,8 +236,8 @@ const Header = () => {
                   {/* Desktop: Right Navigation & Admin Button */}
                   <div className="flex items-center gap-4">
                     <ul className="flex items-center list-none gap-16">
-                      <NavLink href="#projects">Project</NavLink>
-                      <NavLink href="#contact">Contact</NavLink>
+                      <NavLink href="#projects" sectionId="projects">Project</NavLink>
+                      <NavLink href="#contact" sectionId="contact">Contact</NavLink>
                     </ul>
                     <button
                       onClick={handleAdminAccess}
@@ -212,42 +261,30 @@ const Header = () => {
                     >
                       <div className="bg-slate-900/95 backdrop-blur-sm border-t border-[#00ffdc]/20 mx-2 mt-3 rounded-lg">
                         <ul className="flex flex-col gap-1 p-4 list-none">
-                          <li>
-                            <a
-                              href="#home"
-                              onClick={() => setIsMenuOpen(false)}
-                              className="block text-white font-[Rubik] font-semibold text-sm sm:text-base py-3 px-4 rounded-card-md transition-all duration-300 hover:bg-primary-400/10 hover:text-primary-300 border-l-4 border-transparent hover:border-primary-400 hover:shadow-glow-primary-sm"
-                            >
-                              Home
-                            </a>
-                          </li>
-                          <li>
-                            <a
-                              href="#about"
-                              onClick={() => setIsMenuOpen(false)}
-                              className="block text-white font-[Rubik] font-semibold text-sm sm:text-base py-3 px-4 rounded-card-md transition-all duration-300 hover:bg-secondary-400/10 hover:text-secondary-300 border-l-4 border-transparent hover:border-secondary-400 hover:shadow-glow-secondary-sm"
-                            >
-                              About
-                            </a>
-                          </li>
-                          <li>
-                            <a
-                              href="#projects"
-                              onClick={() => setIsMenuOpen(false)}
-                              className="block text-white font-[Rubik] font-semibold text-sm sm:text-base py-3 px-4 rounded-card-md transition-all duration-300 hover:bg-accent-400/10 hover:text-accent-300 border-l-4 border-transparent hover:border-accent-400 hover:shadow-glow-accent-sm"
-                            >
-                              Projects
-                            </a>
-                          </li>
-                          <li>
-                            <a
-                              href="#contact"
-                              onClick={() => setIsMenuOpen(false)}
-                              className="block text-white font-[Rubik] font-semibold text-sm sm:text-base py-3 px-4 rounded-card-md transition-all duration-300 hover:bg-success-400/10 hover:text-success-300 border-l-4 border-transparent hover:border-success-400 hover:shadow-glow-success-sm"
-                            >
-                              Contact
-                            </a>
-                          </li>
+                          {[
+                            { href: '#home', id: 'home', label: 'Home' },
+                            { href: '#about', id: 'about', label: 'About' },
+                            { href: '#projects', id: 'projects', label: 'Projects' },
+                            { href: '#contact', id: 'contact', label: 'Contact' }
+                          ].map((item) => {
+                            const isActive = activeSection === item.id;
+                            return (
+                              <li key={item.id}>
+                                <a
+                                  href={item.href}
+                                  onClick={() => setIsMenuOpen(false)}
+                                  aria-current={isActive ? 'page' : undefined}
+                                  className={`block font-[Rubik] font-semibold text-sm sm:text-base py-3 px-4 rounded-card-md transition-all duration-200 border-l-4 ${
+                                    isActive
+                                      ? 'bg-cyan-500/15 text-[#00ffdc] border-[#00ffdc]'
+                                      : 'text-white border-transparent hover:bg-primary-400/10 hover:text-primary-300 hover:border-primary-400'
+                                  }`}
+                                >
+                                  {item.label}
+                                </a>
+                              </li>
+                            );
+                          })}
                           <li className="border-t border-slate-700/50 mt-2 pt-2">
                           <button
                               onClick={() => {

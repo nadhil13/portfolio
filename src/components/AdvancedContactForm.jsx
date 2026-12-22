@@ -12,6 +12,22 @@ import {
 } from 'react-icons/fa';
 import { submitInquiry } from '../services/inquiriesService';
 import { refreshScrollMotion } from '../lib/scrollMotion';
+import { MagneticWrapper } from './MotionPrimitives';
+
+const STEP_VARIANTS = {
+  enter: (direction) => ({
+    opacity: 0,
+    x: direction >= 0 ? 28 : -28
+  }),
+  center: {
+    opacity: 1,
+    x: 0
+  },
+  exit: (direction) => ({
+    opacity: 0,
+    x: direction >= 0 ? -28 : 28
+  })
+};
 
 const STEPS = [
   { id: 1, title: 'Your Details', short: 'Details', icon: FaUser },
@@ -48,6 +64,7 @@ const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
 
 const AdvancedContactForm = () => {
   const [currentStep, setCurrentStep] = useState(1);
+  const [stepDirection, setStepDirection] = useState(1);
   const [formData, setFormData] = useState(INITIAL_FORM);
   const [touched, setTouched] = useState({});
   const [isSubmitting, setIsSubmitting] = useState(false);
@@ -117,12 +134,14 @@ const AdvancedContactForm = () => {
       }));
     }
     if (canProceed() && currentStep < 3) {
+      setStepDirection(1);
       setCurrentStep((prev) => prev + 1);
     }
   };
 
   const handleBack = () => {
     if (currentStep > 1) {
+      setStepDirection(-1);
       setCurrentStep((prev) => prev - 1);
     }
   };
@@ -215,16 +234,16 @@ const AdvancedContactForm = () => {
             {/* Base track */}
             <div
               aria-hidden="true"
-              className="absolute top-5 left-6 right-6 h-0.5 bg-slate-800"
-            />
-            {/* Animated cyan progress track */}
-            <motion.div
-              aria-hidden="true"
-              className="absolute top-5 left-6 h-0.5 bg-[#00ffdc]"
-              initial={false}
-              animate={{ width: `calc((100% - 3rem) * ${progressPercent / 100})` }}
-              transition={{ duration: 0.35, ease: 'easeOut' }}
-            />
+              className="absolute top-5 left-6 right-6 h-0.5 bg-slate-800 overflow-hidden"
+            >
+              {/* UX #5: GPU-accelerated spring scaleX cyan progress track */}
+              <motion.div
+                className="h-full w-full bg-[#00ffdc] origin-left shadow-[0_0_10px_rgba(0,255,220,0.7)]"
+                initial={false}
+                animate={{ scaleX: progressPercent / 100 }}
+                transition={{ type: 'spring', stiffness: 260, damping: 28 }}
+              />
+            </div>
 
             {STEPS.map((step) => {
               const Icon = step.icon;
@@ -309,14 +328,16 @@ const AdvancedContactForm = () => {
             </motion.div>
           ) : (
             <>
-              <AnimatePresence mode="wait">
+              <AnimatePresence mode="wait" custom={stepDirection}>
                 {currentStep === 1 && (
                   <motion.div
                     key="step-1"
-                    initial={{ opacity: 0, x: 18 }}
-                    animate={{ opacity: 1, x: 0 }}
-                    exit={{ opacity: 0, x: -18 }}
-                    transition={{ duration: 0.24 }}
+                    custom={stepDirection}
+                    variants={STEP_VARIANTS}
+                    initial="enter"
+                    animate="center"
+                    exit="exit"
+                    transition={{ duration: 0.22, ease: [0.22, 1, 0.36, 1] }}
                     className="space-y-5"
                   >
                     <div>
@@ -423,10 +444,12 @@ const AdvancedContactForm = () => {
                 {currentStep === 2 && (
                   <motion.div
                     key="step-2"
-                    initial={{ opacity: 0, x: 18 }}
-                    animate={{ opacity: 1, x: 0 }}
-                    exit={{ opacity: 0, x: -18 }}
-                    transition={{ duration: 0.24 }}
+                    custom={stepDirection}
+                    variants={STEP_VARIANTS}
+                    initial="enter"
+                    animate="center"
+                    exit="exit"
+                    transition={{ duration: 0.22, ease: [0.22, 1, 0.36, 1] }}
                     className="space-y-6"
                   >
                     <div>
@@ -549,10 +572,12 @@ const AdvancedContactForm = () => {
                 {currentStep === 3 && (
                   <motion.div
                     key="step-3"
-                    initial={{ opacity: 0, x: 18 }}
-                    animate={{ opacity: 1, x: 0 }}
-                    exit={{ opacity: 0, x: -18 }}
-                    transition={{ duration: 0.24 }}
+                    custom={stepDirection}
+                    variants={STEP_VARIANTS}
+                    initial="enter"
+                    animate="center"
+                    exit="exit"
+                    transition={{ duration: 0.22, ease: [0.22, 1, 0.36, 1] }}
                     className="space-y-6"
                   >
                     <div>
@@ -691,14 +716,16 @@ const AdvancedContactForm = () => {
                     <FaArrowRight className="w-3.5 h-3.5" aria-hidden="true" />
                   </button>
                 ) : (
-                  <button
-                    type="submit"
-                    disabled={!canProceed() || isSubmitting}
-                    className="inline-flex items-center gap-2 px-6 py-2.5 min-h-[44px] rounded-xl bg-[#00ffdc] text-[#060010] font-bold text-xs sm:text-sm hover:bg-cyan-300 disabled:opacity-40 disabled:cursor-not-allowed transition-colors"
-                  >
-                    <FaPaperPlane className="w-3.5 h-3.5" aria-hidden="true" />
-                    <span>{isSubmitting ? 'Sending...' : 'Send Message'}</span>
-                  </button>
+                  <MagneticWrapper maxOffset={4}>
+                    <button
+                      type="submit"
+                      disabled={!canProceed() || isSubmitting}
+                      className="inline-flex items-center gap-2 px-6 py-2.5 min-h-[44px] rounded-xl bg-[#00ffdc] text-[#060010] font-bold text-xs sm:text-sm hover:bg-cyan-300 disabled:opacity-40 disabled:cursor-not-allowed transition-colors"
+                    >
+                      <FaPaperPlane className="w-3.5 h-3.5" aria-hidden="true" />
+                      <span>{isSubmitting ? 'Sending...' : 'Send Message'}</span>
+                    </button>
+                  </MagneticWrapper>
                 )}
               </div>
             </>

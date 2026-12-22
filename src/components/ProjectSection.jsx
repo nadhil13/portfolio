@@ -25,8 +25,11 @@ import {
   FaCheck,
   FaFigma,
   FaPhp,
-  FaLaravel
+  FaLaravel,
+  FaChevronLeft,
+  FaChevronRight
 } from 'react-icons/fa';
+import { AnimatedMetricValue, SpotlightCard } from './MotionPrimitives';
 import {
   SiTailwindcss,
   SiNextdotjs,
@@ -219,17 +222,26 @@ const CredentialCoverArtwork = ({ cert }) => {
 };
 
 // ===================================
-// PROJECT DETAIL MODAL (full Problem, Role, Tech, Outcomes, Metrics, GitHub telemetry)
+// PROJECT DETAIL MODAL (full Problem, Role, Tech, Outcomes, Metrics, GitHub telemetry + Keyboard ← / → Prev/Next)
 // ===================================
-const ProjectDetailModal = ({ project, onClose }) => {
+const ProjectDetailModal = ({ project, currentIndex = -1, totalCount = 0, onPrev, onNext, onClose }) => {
   useEffect(() => {
     if (!project) return;
     const onKeyDown = (event) => {
+      const tag = event.target?.tagName?.toLowerCase();
+      if (tag === 'input' || tag === 'textarea' || tag === 'select') return;
       if (event.key === 'Escape') onClose();
+      else if (event.key === 'ArrowLeft' && totalCount > 1) {
+        event.preventDefault();
+        onPrev?.();
+      } else if (event.key === 'ArrowRight' && totalCount > 1) {
+        event.preventDefault();
+        onNext?.();
+      }
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [project, onClose]);
+  }, [project, totalCount, onPrev, onNext, onClose]);
 
   if (!project) return null;
 
@@ -269,14 +281,42 @@ const ProjectDetailModal = ({ project, onClose }) => {
             {project.subtitle && <p className="text-sm text-cyan-100">{project.subtitle}</p>}
           </div>
 
-          <button
-            type="button"
-            onClick={onClose}
-            aria-label="Close project details (Escape)"
-            className="min-h-[44px] min-w-[44px] rounded-full bg-red-500/20 hover:bg-red-500/30 border border-red-400/35 flex items-center justify-center flex-shrink-0 transition-colors"
-          >
-            <FaTimes className="text-red-200" />
-          </button>
+          <div className="flex items-center gap-1.5 flex-shrink-0">
+            {totalCount > 1 && (
+              <div className="inline-flex items-center gap-1 mr-1 bg-[#070d1f] border border-white/10 rounded-full px-1.5 py-1">
+                <button
+                  type="button"
+                  onClick={onPrev}
+                  aria-label="Previous project (Left Arrow)"
+                  title="Previous project (←)"
+                  className="w-8 h-8 rounded-full hover:bg-cyan-500/15 text-slate-200 hover:text-[#00ffdc] flex items-center justify-center transition-colors"
+                >
+                  <FaChevronLeft className="w-3 h-3" />
+                </button>
+                <span className="font-cascadia text-[11px] text-slate-300 px-1 tabular-nums">
+                  {currentIndex + 1}/{totalCount}
+                </span>
+                <button
+                  type="button"
+                  onClick={onNext}
+                  aria-label="Next project (Right Arrow)"
+                  title="Next project (→)"
+                  className="w-8 h-8 rounded-full hover:bg-cyan-500/15 text-slate-200 hover:text-[#00ffdc] flex items-center justify-center transition-colors"
+                >
+                  <FaChevronRight className="w-3 h-3" />
+                </button>
+              </div>
+            )}
+
+            <button
+              type="button"
+              onClick={onClose}
+              aria-label="Close project details (Escape)"
+              className="min-h-[44px] min-w-[44px] rounded-full bg-red-500/20 hover:bg-red-500/30 border border-red-400/35 flex items-center justify-center flex-shrink-0 transition-colors"
+            >
+              <FaTimes className="text-red-200" />
+            </button>
+          </div>
         </div>
 
         <div className="aspect-[16/10] max-h-72 w-full rounded-2xl overflow-hidden bg-[#060010] border border-white/10">
@@ -313,8 +353,10 @@ const ProjectDetailModal = ({ project, onClose }) => {
         {project.metrics && project.metrics.length > 0 && (
           <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
             {project.metrics.map((m, idx) => (
-              <div key={idx} className="bg-[#0f172f] border border-white/10 rounded-xl p-3.5">
-                <div className="font-cascadia text-lg font-bold text-[#00ffdc]">{m.value}</div>
+              <div key={`${project.id}-m-${idx}`} className="bg-[#0f172f] border border-white/10 rounded-xl p-3.5">
+                <div className="font-cascadia text-lg font-bold text-[#00ffdc]">
+                  <AnimatedMetricValue value={m.value} />
+                </div>
                 <div className="text-xs text-slate-200 mt-0.5">{m.label}</div>
               </div>
             ))}
@@ -431,10 +473,10 @@ const ProjectDetailModal = ({ project, onClose }) => {
 };
 
 // ===================================
-// VISUAL-FIRST PROJECT CARD (16:10 cover, compact single-line stats, zero star-0/fork-0 clutter)
+// VISUAL-FIRST PROJECT CARD (16:10 cover, desktop-only zero-rerender SpotlightCard, compact single-line stats)
 // ===================================
 const ProjectCard = ({ project, onOpenDetail }) => (
-  <div className="group h-full rounded-2xl overflow-hidden bg-[#0b1124]/95 border border-white/10 hover:border-cyan-400/45 shadow-card-md hover:shadow-glow-primary-sm transition-all duration-300 flex flex-col">
+  <SpotlightCard className="group h-full rounded-2xl overflow-hidden bg-[#0b1124]/95 border border-white/10 hover:border-cyan-400/45 shadow-card-md hover:shadow-glow-primary-sm transition-all duration-300 flex flex-col">
     {/* 16:10 Visual Cover */}
     <div className="relative aspect-[16/10] w-full bg-[#060010] border-b border-white/10 overflow-hidden">
       {project.resolvedImage || project.image ? (
@@ -571,7 +613,7 @@ const ProjectCard = ({ project, onOpenDetail }) => (
         </div>
       </div>
     </div>
-  </div>
+  </SpotlightCard>
 );
 
 const formatValidityCard = (validUntil) => {
@@ -685,20 +727,29 @@ const CertificateCard = ({ cert, onPreview }) => {
 };
 
 // ===================================
-// CERTIFICATE PREVIEW MODAL (Full image/cover, complete metadata, Copy Credential ID, Verify, Download)
+// CERTIFICATE PREVIEW MODAL (Full image/cover, complete metadata, Copy ID, Verify, Download + Keyboard ← / → Prev/Next)
 // ===================================
-const CertificatePreviewModal = ({ certificate, onClose }) => {
+const CertificatePreviewModal = ({ certificate, currentIndex = -1, totalCount = 0, onPrev, onNext, onClose }) => {
   const [copiedId, setCopiedId] = useState(false);
 
   useEffect(() => {
     setCopiedId(false);
     if (!certificate) return;
     const onKeyDown = (event) => {
+      const tag = event.target?.tagName?.toLowerCase();
+      if (tag === 'input' || tag === 'textarea' || tag === 'select') return;
       if (event.key === 'Escape') onClose();
+      else if (event.key === 'ArrowLeft' && totalCount > 1) {
+        event.preventDefault();
+        onPrev?.();
+      } else if (event.key === 'ArrowRight' && totalCount > 1) {
+        event.preventDefault();
+        onNext?.();
+      }
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [certificate, onClose]);
+  }, [certificate, totalCount, onPrev, onNext, onClose]);
 
   if (!certificate) return null;
 
@@ -750,14 +801,42 @@ const CertificatePreviewModal = ({ certificate, onClose }) => {
             </div>
           </div>
 
-          <button
-            type="button"
-            onClick={onClose}
-            aria-label="Close certificate preview (Escape)"
-            className="min-h-[44px] min-w-[44px] bg-red-500/20 hover:bg-red-500/30 rounded-full border border-red-400/35 flex items-center justify-center flex-shrink-0"
-          >
-            <FaTimes className="text-red-200" />
-          </button>
+          <div className="flex items-center gap-1.5 flex-shrink-0">
+            {totalCount > 1 && (
+              <div className="inline-flex items-center gap-1 mr-1 bg-[#070d1f] border border-white/10 rounded-full px-1.5 py-1">
+                <button
+                  type="button"
+                  onClick={onPrev}
+                  aria-label="Previous certificate (Left Arrow)"
+                  title="Previous certificate (←)"
+                  className="w-8 h-8 rounded-full hover:bg-cyan-500/15 text-slate-200 hover:text-[#00ffdc] flex items-center justify-center transition-colors"
+                >
+                  <FaChevronLeft className="w-3 h-3" />
+                </button>
+                <span className="font-cascadia text-[11px] text-slate-300 px-1 tabular-nums">
+                  {currentIndex + 1}/{totalCount}
+                </span>
+                <button
+                  type="button"
+                  onClick={onNext}
+                  aria-label="Next certificate (Right Arrow)"
+                  title="Next certificate (→)"
+                  className="w-8 h-8 rounded-full hover:bg-cyan-500/15 text-slate-200 hover:text-[#00ffdc] flex items-center justify-center transition-colors"
+                >
+                  <FaChevronRight className="w-3 h-3" />
+                </button>
+              </div>
+            )}
+
+            <button
+              type="button"
+              onClick={onClose}
+              aria-label="Close certificate preview (Escape)"
+              className="min-h-[44px] min-w-[44px] bg-red-500/20 hover:bg-red-500/30 rounded-full border border-red-400/35 flex items-center justify-center flex-shrink-0"
+            >
+              <FaTimes className="text-red-200" />
+            </button>
+          </div>
         </div>
 
         {/* Full preview image or credential visual */}
@@ -1136,8 +1215,8 @@ function ProjectSection({ onStatsChange }) {
                 {activeTab === tab.id && (
                   <motion.span
                     layoutId="tab-underline"
-                    className="absolute inset-0 bg-gradient-to-br from-[#0a223a] to-[#101624] rounded-2xl border border-cyan-400/25"
-                    transition={{ type: 'spring', bounce: 0.25, duration: 0.5 }}
+                    className="absolute inset-0 bg-gradient-to-br from-[#0a223a] to-[#101624] rounded-2xl border border-cyan-400/35 shadow-[0_0_20px_rgba(0,255,220,0.12)]"
+                    transition={{ type: 'spring', stiffness: 380, damping: 32 }}
                     style={{ zIndex: -1, opacity: 0.96 }}
                   />
                 )}
@@ -1178,29 +1257,34 @@ function ProjectSection({ onStatsChange }) {
                   <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
                     <div className="hidden md:block md:w-44" aria-hidden="true" />
 
-                    <div className="flex flex-col sm:flex-row justify-center gap-3">
-                      <InteractiveButton
-                        onClick={() => {
-                          setProjectCategory('Web/Apps');
-                          setVisibleProjectsCount(INITIAL_PROJECTS_TO_SHOW);
-                        }}
-                        variant={projectCategory === 'Web/Apps' ? 'primary' : 'outline'}
-                        size="md"
-                        className={`w-full sm:w-auto ${projectCategory !== 'Web/Apps' ? 'text-primary-200 hover:text-white' : ''}`}
-                      >
-                        Web/Apps
-                      </InteractiveButton>
-                      <InteractiveButton
-                        onClick={() => {
-                          setProjectCategory('3D Design');
-                          setVisibleProjectsCount(INITIAL_PROJECTS_TO_SHOW);
-                        }}
-                        variant={projectCategory === '3D Design' ? 'accent' : 'outline'}
-                        size="md"
-                        className={`w-full sm:w-auto ${projectCategory !== '3D Design' ? 'text-accent-200 hover:text-white' : ''}`}
-                      >
-                        3D Design
-                      </InteractiveButton>
+                    <div className="inline-flex items-center justify-center p-1.5 rounded-2xl bg-[#070d1f] border border-white/10 gap-1.5">
+                      {['Web/Apps', '3D Design'].map((cat) => {
+                        const isSelected = projectCategory === cat;
+                        return (
+                          <button
+                            key={cat}
+                            type="button"
+                            aria-pressed={isSelected}
+                            onClick={() => {
+                              setProjectCategory(cat);
+                              setVisibleProjectsCount(INITIAL_PROJECTS_TO_SHOW);
+                            }}
+                            className={`relative px-5 py-2.5 min-h-[42px] rounded-xl font-semibold text-xs sm:text-sm transition-colors duration-200 ${
+                              isSelected ? 'text-[#060010] font-bold' : 'text-cyan-100 hover:text-white'
+                            }`}
+                          >
+                            {isSelected && (
+                              <motion.span
+                                layoutId="project-category-pill"
+                                transition={{ type: 'spring', stiffness: 380, damping: 32 }}
+                                className="absolute inset-0 rounded-xl bg-gradient-to-r from-[#00ffdc] to-[#38bdf8] shadow-[0_0_16px_rgba(0,255,220,0.35)]"
+                                style={{ zIndex: 0 }}
+                              />
+                            )}
+                            <span className="relative z-10">{cat}</span>
+                          </button>
+                        );
+                      })}
                     </div>
 
                     <div className="flex items-center justify-center md:justify-end gap-1.5 text-[11px] font-cascadia text-slate-300 md:w-56">
@@ -1459,21 +1543,54 @@ function ProjectSection({ onStatsChange }) {
       </div>
 
       <AnimatePresence>
-        {selectedProject && (
-          <ProjectDetailModal
-            project={selectedProject}
-            onClose={() => setSelectedProject(null)}
-          />
-        )}
+        {selectedProject && (() => {
+          const idx = filteredProjects.findIndex((p) => p.id === selectedProject.id);
+          const count = filteredProjects.length;
+          return (
+            <ProjectDetailModal
+              project={selectedProject}
+              currentIndex={idx}
+              totalCount={count}
+              onPrev={() => {
+                if (count > 1 && idx >= 0) {
+                  setSelectedProject(filteredProjects[(idx - 1 + count) % count]);
+                }
+              }}
+              onNext={() => {
+                if (count > 1 && idx >= 0) {
+                  setSelectedProject(filteredProjects[(idx + 1) % count]);
+                }
+              }}
+              onClose={() => setSelectedProject(null)}
+            />
+          );
+        })()}
       </AnimatePresence>
 
       <AnimatePresence>
-        {previewCertificate && (
-          <CertificatePreviewModal
-            certificate={previewCertificate}
-            onClose={() => setPreviewCertificate(null)}
-          />
-        )}
+        {previewCertificate && (() => {
+          const modalCerts = [...primaryCertificates, ...attendanceCertificates];
+          const idx = modalCerts.findIndex((c) => c.id === previewCertificate.id);
+          const count = modalCerts.length;
+          return (
+            <CertificatePreviewModal
+              certificate={previewCertificate}
+              currentIndex={idx}
+              totalCount={count}
+              onPrev={() => {
+                if (count > 1 && idx >= 0) {
+                  setPreviewCertificate(modalCerts[(idx - 1 + count) % count]);
+                }
+              }}
+              onNext={() => {
+                if (count > 1 && idx >= 0) {
+                  setPreviewCertificate(modalCerts[(idx + 1) % count]);
+                }
+              }}
+              onClose={() => setPreviewCertificate(null)}
+            />
+          );
+        })()}
       </AnimatePresence>
     </section>
   );

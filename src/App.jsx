@@ -21,7 +21,16 @@ import AdminDashboard from './components/admin/AdminDashboard';
 import { NavbarProvider } from './contexts/NavbarContext';
 import { AdminProvider } from './contexts/AdminContext';
 import { ThemeProvider } from './contexts/ThemeContext';
-import { subscribeSiteSettings, DEFAULT_SITE_SETTINGS } from './services/settingsService';
+import {
+  subscribeSiteSettings,
+  DEFAULT_SITE_SETTINGS,
+  normalizeHighlights
+} from './services/settingsService';
+import {
+  ScrollProgressHairline,
+  AnimatedMetricValue,
+  MagneticWrapper
+} from './components/MotionPrimitives';
 import { refreshScrollMotion } from './lib/scrollMotion';
 
 import InteractiveButton from './components/InteractiveButton';
@@ -396,9 +405,9 @@ function App() {
     },
     { 
       icon: <FaGlobe />, 
-      value: "3.81", 
-      title: "ITPLN GPA / 4.00", 
-      description: "Informatics Engineering · SAQ Lab since Aug 2024",
+      value: siteSettings.gpaValue || DEFAULT_SITE_SETTINGS.gpaValue, 
+      title: siteSettings.gpaTitle || DEFAULT_SITE_SETTINGS.gpaTitle, 
+      description: siteSettings.gpaDescription || DEFAULT_SITE_SETTINGS.gpaDescription,
       color: "secondary",
       gradient: "gradient-secondary"
     },
@@ -432,6 +441,9 @@ function App() {
           <SEOHead />
           <PerformanceOptimizer />
         <div className="relative min-h-screen bg-[#060010] overflow-x-clip">
+          {/* UX #3: Thin 2px GPU-accelerated cyan scroll progress hairline */}
+          <ScrollProgressHairline />
+
           {/* LAPISAN 1: BACKGROUND ANIMASI */}
           <div className="absolute inset-0 z-0">
             <Squares speed={0.3} squareSize={35} direction="diagonal" borderColor="rgba(255, 255, 255, 0.03)" hoverFillColor="rgba(31, 137, 187, 0.53)" />
@@ -494,7 +506,7 @@ function App() {
                   className="space-y-2 sm:space-y-3"
                 >
                     <p className="text-xs sm:text-sm md:text-base font-cascadia leading-relaxed text-white max-w-full lg:max-w-xl mx-auto lg:mx-0">
-                      Informatics Engineering student at Institut Teknologi PLN (GPA 3.81/4.00) building institutional web platforms, warehouse digitization apps, and structured QA workflows. Open to software engineering, data/AI, and QA internship opportunities in 2027.
+                      {siteSettings.heroSummary || DEFAULT_SITE_SETTINGS.heroSummary}
                     </p>
                     <div className="flex flex-wrap gap-1.5 sm:gap-2 mt-2 sm:mt-3 justify-center lg:justify-start">
                       {['Full-Stack Web', 'Software QA', 'Data & AI', 'Cloud'].map((skill, i) => (
@@ -514,13 +526,13 @@ function App() {
                     <Skills />
                 </motion.div>
                 <motion.div initial={{ opacity: 0, y: 40 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.7, delay: 1.0, ease: "easeOut" }} className="flex flex-row gap-2 sm:gap-3 mt-2 sm:mt-3 justify-center lg:justify-start">
-                    <a href="https://github.com/nadhil13" target="_blank" rel="noopener noreferrer" aria-label="GitHub Profile" className="group relative flex h-10 w-10 items-center justify-center rounded-card-md border border-dark-700 bg-dark-900/80 text-white transition-all duration-300 hover:border-primary-400 hover:bg-dark-800 hover:shadow-glow-primary-md backdrop-blur-sm">
+                    <a href={siteSettings.github || "https://github.com/nadhil13"} target="_blank" rel="noopener noreferrer" aria-label="GitHub Profile" className="group relative flex h-10 w-10 items-center justify-center rounded-card-md border border-dark-700 bg-dark-900/80 text-white transition-all duration-300 hover:border-primary-400 hover:bg-dark-800 hover:shadow-glow-primary-md backdrop-blur-sm">
                         <FaGithub className="h-4 w-4 text-slate-200 transition-all duration-300 group-hover:text-primary-300" />
                     </a>
-                    <a href="https://www.instagram.com/_ndlasy" target="_blank" rel="noopener noreferrer" aria-label="Instagram Profile" className="group relative flex h-10 w-10 items-center justify-center rounded-card-md border border-dark-700 bg-dark-900/80 text-white transition-all duration-300 hover:border-accent-400 hover:bg-dark-800 hover:shadow-glow-accent-md backdrop-blur-sm">
+                    <a href={siteSettings.instagram || "https://www.instagram.com/_ndlasy"} target="_blank" rel="noopener noreferrer" aria-label="Instagram Profile" className="group relative flex h-10 w-10 items-center justify-center rounded-card-md border border-dark-700 bg-dark-900/80 text-white transition-all duration-300 hover:border-accent-400 hover:bg-dark-800 hover:shadow-glow-accent-md backdrop-blur-sm">
                         <FaInstagram className="h-4 w-4 text-slate-200 transition-all duration-300 group-hover:text-accent-300" />
                     </a>
-                    <a href="https://www.linkedin.com/in/muhammadnadhilarsy/" target="_blank" rel="noopener noreferrer" aria-label="LinkedIn Profile" className="group relative flex h-10 w-10 items-center justify-center rounded-card-md border border-dark-700 bg-dark-900/80 text-white transition-all duration-300 hover:border-secondary-400 hover:bg-dark-800 hover:shadow-glow-secondary-md backdrop-blur-sm">
+                    <a href={siteSettings.linkedin || "https://www.linkedin.com/in/muhammadnadhilarsy/"} target="_blank" rel="noopener noreferrer" aria-label="LinkedIn Profile" className="group relative flex h-10 w-10 items-center justify-center rounded-card-md border border-dark-700 bg-dark-900/80 text-white transition-all duration-300 hover:border-secondary-400 hover:bg-dark-800 hover:shadow-glow-secondary-md backdrop-blur-sm">
                         <FaLinkedin className="h-4 w-4 text-slate-200 transition-all duration-300 group-hover:text-secondary-300" />
                     </a>
                 </motion.div>
@@ -601,7 +613,7 @@ function App() {
                         </VelocityScroll>
                     </div>
                     <p className="text-xs sm:text-sm md:text-base lg:text-lg text-primary-200 mt-4 font-cascadia px-4 sm:px-1 mb-6 md:mb-8 lg:mb-12 font-medium tracking-wide">
-                        Software Engineering · Quality Assurance · Cloud &amp; Data
+                        {siteSettings.aboutSubheadline || DEFAULT_SITE_SETTINGS.aboutSubheadline}
                     </p>
                 </motion.div>
 
@@ -637,32 +649,44 @@ function App() {
                   className="text-white text-center md:text-left px-4 md:px-8 md:w-1/2"
                 >
                   <div className="space-y-6">
-                    <p className="text-body-md text-white font-moderniz font-medium tracking-wide" style={{ textShadow: "2px 2px 0 #060010, 2px 2px 8px rgba(149,117,255,0.4)" }}>
-                      Hello, I'm
+                    <p
+                      data-about-greeting="true"
+                      className="text-body-md text-white font-moderniz font-medium tracking-wide"
+                      style={{ textShadow: "2px 2px 0 #060010, 2px 2px 8px rgba(149,117,255,0.4)" }}
+                    >
+                      {siteSettings.aboutGreeting || DEFAULT_SITE_SETTINGS.aboutGreeting}
                     </p>
                     
-                    <h3 className="text-heading-lg font-moderniz font-black leading-snug tracking-tight text-white" style={{ textShadow: "2px 2px 0 #060010, 4px 4px 0 #9575ff, 0 4px 12px rgba(0,255,220,0.5)" }}>
-                      <span className="block">Muhammad Nadhil</span>
-                      <span className="block text-white">Arsy Al-Wafi</span>
+                    <h3
+                      data-no-reveal="true"
+                      className="text-heading-lg font-moderniz font-black leading-snug tracking-tight text-white"
+                      style={{ textShadow: "2px 2px 0 #060010, 4px 4px 0 #9575ff, 0 4px 12px rgba(0,255,220,0.5)" }}
+                    >
+                      <span className="block">{siteSettings.aboutNameLine1 || DEFAULT_SITE_SETTINGS.aboutNameLine1}</span>
+                      {(siteSettings.aboutNameLine2 ?? DEFAULT_SITE_SETTINGS.aboutNameLine2) && (
+                        <span className="block text-white">{siteSettings.aboutNameLine2 ?? DEFAULT_SITE_SETTINGS.aboutNameLine2}</span>
+                      )}
                     </h3>
                     
                     <div className="space-y-4">
-                      <p className="text-body-md leading-relaxed font-cascadia text-white">
-                        Final-year <span className="font-semibold text-cyan-200">Informatics Engineering</span> student at{' '}
-                        <span className="font-semibold text-white">Institut Teknologi PLN (GPA 3.81/4.00, expected 2027)</span> and{' '}
-                        <span className="font-semibold text-cyan-200">Laboratory Assistant at the Software Architecture &amp; Quality (SAQ) Lab</span> since Aug 2024.
+                      <p data-about-p1="true" className="text-body-md leading-relaxed font-cascadia text-white whitespace-pre-line">
+                        {siteSettings.aboutParagraph1 || DEFAULT_SITE_SETTINGS.aboutParagraph1}
                       </p>
                       
-                      <p className="text-body-sm leading-relaxed font-cascadia text-slate-100">
-                        Experienced as a <span className="font-semibold text-white">Software Development Intern at PRP ITPLN</span> (Sep-Dec 2026, building PERFORMA ITPLN for 22 work units) and an <span className="font-semibold text-white">Intern at PT PLN (Persero) ULP Tabing</span> (Feb 2026, awarded for the Warehouse Material Return Application), alongside structured batch QA on SIPETRI and serving as Google Student Ambassador (Class of 2025).
-                      </p>
+                      {(siteSettings.aboutParagraph2 ?? DEFAULT_SITE_SETTINGS.aboutParagraph2) && (
+                        <p data-about-p2="true" className="text-body-sm leading-relaxed font-cascadia text-slate-100 whitespace-pre-line">
+                          {siteSettings.aboutParagraph2 ?? DEFAULT_SITE_SETTINGS.aboutParagraph2}
+                        </p>
+                      )}
 
-                      <p className="text-body-sm leading-relaxed font-cascadia text-emerald-300 font-medium">
-                        Open to software engineering, data/AI, and QA internship opportunities in 2027.
-                      </p>
+                      {(siteSettings.availability || DEFAULT_SITE_SETTINGS.availability) && (
+                        <p className="text-body-sm leading-relaxed font-cascadia text-emerald-300 font-medium">
+                          {siteSettings.availability || DEFAULT_SITE_SETTINGS.availability}
+                        </p>
+                      )}
                       
                       <div className="flex flex-wrap gap-2 pt-2 justify-center md:justify-start">
-                        {['PRP ITPLN Intern', 'SAQ Lab Assistant', 'PLN ULP Tabing Awardee', 'Google Student Ambassador'].map((trait) => (
+                        {normalizeHighlights(siteSettings.aboutHighlights).map((trait) => (
                           <span
                             key={trait}
                             className="px-2.5 py-1 bg-gradient-to-r from-dark-800/70 to-dark-700/50 border border-primary-400/25 rounded-card-sm text-xs sm:text-sm font-medium text-cyan-100 backdrop-blur-sm select-none"
@@ -673,83 +697,91 @@ function App() {
                       </div>
                     </div>
                   </div>
-                  <motion.blockquote 
-                    initial={{ opacity: 0, x: -20 }}
-                    whileInView={{ opacity: 1, x: 0 }}
-                    viewport={{ once: true }}
-                    transition={{ duration: 0.6, delay: 0.3 }}
-                    className="my-8 relative"
-                  >
-                    <div className="bg-gradient-to-r from-dark-900/80 to-dark-800/60 border-l-4 border-primary-400 p-6 rounded-r-card-lg backdrop-blur-sm shadow-glow-primary-sm">
-                      <div className="flex items-start gap-4">
-                        <div className="text-white text-xl font-bold leading-none">"</div>
-                        <div>
-                          <p className="text-body-sm font-cascadia italic text-white leading-relaxed">
-                            Success follows those who put in the effort.
-                          </p>
-                          <footer className="mt-2 text-body-sm text-cyan-200 font-medium">
-                            Nadhil Arsy
-                          </footer>
+                  {(siteSettings.aboutQuote || DEFAULT_SITE_SETTINGS.aboutQuote) && (
+                    <motion.blockquote 
+                      initial={{ opacity: 0, x: -20 }}
+                      whileInView={{ opacity: 1, x: 0 }}
+                      viewport={{ once: true }}
+                      transition={{ duration: 0.6, delay: 0.3 }}
+                      className="my-8 relative"
+                    >
+                      <div className="bg-gradient-to-r from-dark-900/80 to-dark-800/60 border-l-4 border-primary-400 p-6 rounded-r-card-lg backdrop-blur-sm shadow-glow-primary-sm">
+                        <div className="flex items-start gap-4">
+                          <div className="text-white text-xl font-bold leading-none">&ldquo;</div>
+                          <div>
+                            <p data-about-quote="true" className="text-body-sm font-cascadia italic text-white leading-relaxed">
+                              {siteSettings.aboutQuote || DEFAULT_SITE_SETTINGS.aboutQuote}
+                            </p>
+                            {(siteSettings.aboutQuoteAuthor ?? DEFAULT_SITE_SETTINGS.aboutQuoteAuthor) && (
+                              <footer className="mt-2 text-body-sm text-cyan-200 font-medium">
+                                {siteSettings.aboutQuoteAuthor ?? DEFAULT_SITE_SETTINGS.aboutQuoteAuthor}
+                              </footer>
+                            )}
+                          </div>
                         </div>
                       </div>
-                    </div>
-                  </motion.blockquote>
+                    </motion.blockquote>
+                  )}
                   <div className="flex flex-row sm:flex-row gap-responsive-sm mt-responsive-md justify-center md:justify-start items-center">
-                    <motion.a
-                      href={siteSettings.resolvedCvUrl || siteSettings.cvUrl || '/certificates/cv.pdf'}
-                      download={siteSettings.cvFileName || 'CV_Muhammad_Nadhil_Arsy_Al-Wafi.pdf'}
-                      className="relative overflow-hidden font-semibold border backdrop-blur-sm
-                        transition-all duration-300 ease-out
-                        focus:outline-none
-                        bg-transparent hover:bg-dark-800/50 text-dark-300 hover:text-white border-transparent hover:border-dark-600
-                        hover:shadow-card-md
-                        focus:ring-4 focus:ring-dark-600/20
-                        px-6 py-3 text-base rounded-card-lg
-                        flex items-center justify-center gap-2"
-                      whileHover={{ 
-                        scale: 1.02, 
-                        y: -2,
-                        transition: {
-                          type: "spring",
-                          stiffness: 400,
-                          damping: 17
-                        }
-                      }}
-                      whileTap={{ 
-                        scale: 0.98, 
-                        y: 0,
-                        transition: {
-                          type: "spring",
-                          stiffness: 600,
-                          damping: 20
-                        }
-                      }}
-                    >
-                      <motion.span
-                        className="text-current"
-                        whileHover={{ scale: 1.1, rotate: 5 }}
-                        transition={{ duration: 0.2 }}
+                    <MagneticWrapper maxOffset={4}>
+                      <motion.a
+                        href={siteSettings.resolvedCvUrl || siteSettings.cvUrl || '/certificates/cv.pdf'}
+                        download={siteSettings.cvFileName || 'CV_Muhammad_Nadhil_Arsy_Al-Wafi.pdf'}
+                        className="relative overflow-hidden font-semibold border backdrop-blur-sm
+                          transition-all duration-300 ease-out
+                          focus:outline-none
+                          bg-transparent hover:bg-dark-800/50 text-dark-300 hover:text-white border-transparent hover:border-dark-600
+                          hover:shadow-card-md
+                          focus:ring-4 focus:ring-dark-600/20
+                          px-6 py-3 text-base rounded-card-lg
+                          flex items-center justify-center gap-2"
+                        whileHover={{ 
+                          scale: 1.02, 
+                          y: -2,
+                          transition: {
+                            type: "spring",
+                            stiffness: 400,
+                            damping: 17
+                          }
+                        }}
+                        whileTap={{ 
+                          scale: 0.98, 
+                          y: 0,
+                          transition: {
+                            type: "spring",
+                            stiffness: 600,
+                            damping: 20
+                          }
+                        }}
                       >
-                        <FaDownload />
-                      </motion.span>
-                      Download CV
-                    </motion.a>
-                    <InteractiveButton
-                      as="a"
-                      href="#projects"
-                      variant="ghost"
-                      size="md"
-                      icon={<FaBriefcase />}
-                      onClick={(e) => {
-                        e.preventDefault();
-                        document.getElementById('projects')?.scrollIntoView({ 
-                          behavior: 'smooth',
-                          block: 'start'
-                        });
-                      }}
-                    >
-                      View Projects
-                    </InteractiveButton>
+                        <motion.span
+                          className="text-current"
+                          whileHover={{ scale: 1.1, rotate: 5 }}
+                          transition={{ duration: 0.2 }}
+                        >
+                          <FaDownload />
+                        </motion.span>
+                        Download CV
+                      </motion.a>
+                    </MagneticWrapper>
+                    <MagneticWrapper maxOffset={4}>
+                      <InteractiveButton
+                        as="a"
+                        href="#projects"
+                        variant="ghost"
+                        size="md"
+                        icon={<FaBriefcase />}
+                        onClick={(e) => {
+                          e.preventDefault();
+                          document.getElementById('projects')?.scrollIntoView({ 
+                            behavior: 'smooth',
+                            block: 'start'
+                          });
+                        }}
+                      >
+                        View Projects
+                      </InteractiveButton>
+                    </MagneticWrapper>
                   </div>
                 </motion.div>
               </div>
@@ -817,6 +849,7 @@ function App() {
                       
                       <div className="flex flex-col items-end justify-start h-full ml-4">
                         <p 
+                          data-stat-value={stat.title}
                           className={`text-display-sm font-black text-white group-hover:text-${stat.color}-300 transition-colors duration-500 font-moderniz tracking-tight leading-none`}
                           style={{
                             textShadow: `0 0 20px ${stat.color === 'primary' ? 'rgba(0,255,220,0.3)' : 
@@ -824,7 +857,7 @@ function App() {
                                                    'rgba(149,117,255,0.3)'}`
                           }}
                         >
-                          <span className="tabular-nums">{stat.value}</span>
+                          <AnimatedMetricValue value={stat.value} />
                         </p>
                       </div>
                     </div>
