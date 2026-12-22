@@ -1,0 +1,53 @@
+name: CI Build & Security Gate
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build-and-audit:
+    name: Production Build & Security Checks
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js 20
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Validate JSON configs & Firestore security rules
+        run: |
+          node -e "JSON.parse(require('fs').readFileSync('package.json','utf8')); JSON.parse(require('fs').readFileSync('vercel.json','utf8')); console.log('JSON configs valid.');"
+          grep -q "email_verified == true" firestore.rules || (echo "ERROR: firestore.rules missing email_verified check!" && exit 1)
+          echo "Firestore admin verification rule intact."
+
+      - name: Secret & auth hygiene scan
+        run: |
+          if grep -rnE "(ghp_[A-Za-z0-9]{20,}|github_pat_[A-Za-z0-9_]{20,}|BEGIN (RSA|EC|OPENSSH) PRIVATE KEY)" src api public; then
+            echo "ERROR: Potential secret or private key detected in tracked source!"
+            exit 1
+          fi
+          if grep -rnE "(GoogleAuthProvider|signInWithPopup|signInWithRedirect)" src; then
+            echo "ERROR: Disallowed OAuth client login reference detected in src/!"
+            exit 1
+          fi
+          echo "Security hygiene scan passed."
+
+      - name: Run production Vite build
+        run: npm run build

@@ -7,16 +7,27 @@ yarn-error.log*
 pnpm-debug.log*
 lerna-debug.log*
 
+# Dependencies & Build Outputs
 node_modules
 dist
 dist-ssr
-*.local
+coverage
+.vercel
 
-# Editor directories and files
+# Environment & Local Secrets (NEVER commit real credentials)
+.env
+.env.*
+!.env.example
+*.local
+*.pem
+*.key
+
+# Editor & OS Files
 .vscode/*
 !.vscode/extensions.json
 .idea
 .DS_Store
+Thumbs.db
 *.suo
 *.ntvs*
 *.njsproj

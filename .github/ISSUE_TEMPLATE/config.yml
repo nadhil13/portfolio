@@ -1,0 +1,8 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Report a Security Vulnerability
+    url: https://github.com/nadhil13/portfolio/blob/main/SECURITY.md
+    about: Please report security issues privately via SECURITY.md instead of opening a public issue.
+  - name: Live Portfolio
+    url: https://portfolio-omega-ten-o1q0isz57l.vercel.app/
+    about: Visit the live deployed portfolio on Vercel.
