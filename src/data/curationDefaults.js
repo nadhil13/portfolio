@@ -1,6 +1,6 @@
 export const DEFAULT_PROJECTS_CURATION = {
-  version: 6,
-  updatedAt: '2026-12-23T00:00:00.000Z',
+  version: 7,
+  updatedAt: '2026-12-27T10:00:00.000Z',
   // Batch 4 owner curation locked: 6 GitHub Web/Apps + SIPETRI (7 Web/Apps) + 2 3D Design visible; rest hidden.
   defaultVisibleRepoKeys: [
     'IKU-KPI',
@@ -22,18 +22,19 @@ export const DEFAULT_PROJECTS_CURATION = {
       subtitle: 'Institutional KPI Management Platform',
       period: 'Sep - Dec 2026',
       organization: 'Performance Control Division (BPK), PRP ITPLN',
-      metricSummary: '29 KPIs · 22 Units · 47 Fields',
+      metricSummary: '29 KPIs · 22 Units · 71 Automated Tests',
       description:
-        'Digitizes university KPI reporting across 4 Balanced Scorecard perspectives with per-unit data isolation, review workflows, and audit trail.',
+        'Full-stack KPI platform with a Node.js REST API, 4 Balanced Scorecard perspectives, per-unit data isolation, review workflows, and an audit trail.',
       problem:
         'Institutional KPI reporting at Institut Teknologi PLN previously relied on scattered per-unit spreadsheets, making submission review, scoring, and evidence verification slow and difficult to track.',
       role:
         'Software Development Intern, Performance Control Division (BPK), Planning and Development Center (PRP) ITPLN (Sep - Dec 2026). Designed and built the platform end-to-end.',
-      tech: ['React', 'Vite', 'Node.js API', 'Turso'],
+      tech: ['React', 'Vite', 'Node.js REST API', 'SQLite / Turso'],
       outcomes: [
         'Structured 29 KPI indicators across 4 Balanced Scorecard perspectives and 47 data fields.',
         'Built per-unit data isolation for 22 work units (PICs) with role-based permissions.',
-        'Implemented full submit, review, revision, approve, and lock workflow with evidence verification and an audit trail.'
+        'Implemented full submit, review, revision, approve, and lock workflow with evidence verification and an audit trail.',
+        'Added automated scoring, PDF and Excel reports, and a suite of 71 automated tests.'
       ],
       metrics: [
         { label: 'KPI Indicators', value: '29' },
@@ -61,14 +62,14 @@ export const DEFAULT_PROJECTS_CURATION = {
       organization: 'PT PLN (Persero) ULP Tabing, Padang',
       metricSummary: '1-Month Internship · Official PLN Award',
       description:
-        'Digitized manual warehouse material returns at PLN ULP Tabing with QR codes, PDF/Excel reporting, and mobile PWA/Android support.',
+        'Digitized manual warehouse material returns at PLN ULP Tabing with an approval workflow, PDF/Excel reports, and an Android app.',
       problem:
         'Material return tracking in the warehouse at PT PLN (Persero) ULP Tabing relied on manual paper logs, creating friction during return audits and documentation.',
       role:
         'Intern at PLN ULP Tabing (2 - 27 Feb 2026). Designed and built the application.',
       tech: ['React', 'TypeScript', 'Firebase', 'Capacitor'],
       outcomes: [
-        'Digitized warehouse material returns with QR code tracking, PDF/Excel exports, and mobile-ready PWA/Android support.',
+        'Digitized warehouse material returns with an approval workflow, inventory, user roles, PDF/Excel exports, and an installable PWA/Android app.',
         'Delivered during a 1-month internship and received an official Piagam Penghargaan from PT PLN (Persero) ULP Tabing (Mar 2026).'
       ],
       metrics: [
@@ -93,22 +94,22 @@ export const DEFAULT_PROJECTS_CURATION = {
       subtitle: 'National Electricity Demand Prediction',
       period: '2026',
       organization: 'ML & Full-Stack Project',
-      metricSummary: 'Next.js · Linear Regression (R² 0.96) · SVR (R² 0.97)',
+      metricSummary: 'Python · scikit-learn · Next.js',
       description:
-        'Serverless Next.js machine-learning dashboard forecasting national electricity demand (2025 - 2050) and carbon impact with CSV export.',
+        'Next.js dashboard that projects electricity demand to 2050 and carbon impact, using scikit-learn models trained on simulated 1990 - 2024 data.',
       problem:
         'Presenting machine-learning electricity demand and carbon-impact forecasts in an accessible browser dashboard without heavy server hosting.',
       role: 'Developer. Built the Next.js TypeScript frontend, Recharts visualizations, and client-side Linear Regression / SVR model integration.',
       tech: ['Next.js', 'TypeScript', 'Python ML', 'Recharts'],
       outcomes: [
-        'Forecasts 2025 - 2050 electricity demand (TWh) with Linear Regression (R² 0.96) and SVR (R² 0.97) plus carbon impact estimates and CSV export.'
+        'Trains Linear Regression and SVR models (Python, pandas, scikit-learn) and projects 2025 - 2050 demand in TWh, with carbon impact estimates and CSV export.'
       ],
       metrics: [],
       image: '/project-covers/gridforecast.png',
       coverFocalPoint: '50% 45%',
       liveUrl: '',
       hideHomepage: true,
-      honestNote: 'Public GitHub repository. Preview deployment is offline, so no Live link is displayed.'
+      honestNote: 'Learning project: the models are trained on simulated data, so the numbers are not official forecasts. Source code is public on GitHub.'
     },
     'sistem-pakar-listrik': {
       visible: true,
@@ -127,9 +128,9 @@ export const DEFAULT_PROJECTS_CURATION = {
       problem:
         'Households often lack transparent diagnostics showing which usage patterns drive unnecessary electricity waste.',
       role: 'Developer. Implemented the Sugeno fuzzy inference engine and interactive web UI.',
-      tech: ['JavaScript', 'Fuzzy Logic', 'HTML5', 'CSS3'],
+      tech: ['React', 'Vite', 'Fuzzy Logic', 'Recharts'],
       outcomes: [
-        'Displays transparent mathematical fuzzy rule evaluation and actionable energy audit recommendations.'
+        'Evaluates 9 Sugeno fuzzy rules, shows the calculation behind each stage, and gives energy-saving recommendations.'
       ],
       metrics: [],
       image: '/project-covers/sistem-pakar-listrik.png',
@@ -177,11 +178,11 @@ export const DEFAULT_PROJECTS_CURATION = {
       organization: 'SMAN 7 Padang Event Platform',
       metricSummary: 'Next.js · TypeScript · Live Registration',
       description:
-        'Event landing and participant registration portal with schedule, venue details, and spreadsheet export built with Next.js and TypeScript.',
+        'Registration platform for the SMAN 7 Padang alumni reunion, with photo upload, a real-time admin panel, and Excel export.',
       problem:
         'Organizers needed one clean web portal for schedule updates, venue maps, and online registration.',
       role: 'Developer. Built the Next.js TypeScript landing experience and registration flow.',
-      tech: ['Next.js', 'TypeScript', 'Tailwind CSS', 'Vercel'],
+      tech: ['Next.js', 'TypeScript', 'Firebase', 'Cloudinary'],
       outcomes: [
         'Launched live event portal with responsive hero visuals and online registration.'
       ],
@@ -344,15 +345,15 @@ export const DEFAULT_PROJECTS_CURATION = {
       subtitle: 'Cursor-Reactive 3D Character Integration',
       period: '2025 - 2026',
       organization: 'Portfolio 3D Showcase',
-      metricSummary: 'Live in Preloader, Hero & About',
+      metricSummary: 'Live in Hero & About',
       description:
-        'Interactive Spline 3D robot embedded across the Preloader, Hero centerpiece, and About section with instant render fallback and reduced-motion support.',
+        'Interactive Spline 3D robot embedded in the Hero centerpiece and About section with instant render fallback and reduced-motion support.',
       problem:
         'Integrating an interactive 3D Spline mascot while keeping content readable and providing graceful fallbacks on slow networks.',
       role: 'Frontend & 3D integration developer.',
       tech: ['Spline', 'React', 'WebGL', 'Framer Motion'],
       outcomes: [
-        'Interactive cursor-reactive robot running live in the Preloader, Hero centerpiece, and About section.',
+        'Interactive cursor-reactive robot running live in the Hero centerpiece and About section.',
         'Equipped with instant static 3D render fallback, viewport-aware mounting, and explicit 3D On/Off toggle.'
       ],
       metrics: [],
@@ -361,7 +362,7 @@ export const DEFAULT_PROJECTS_CURATION = {
       internalOnly: false,
       liveUrl: '',
       html_url: '',
-      honestNote: 'Live interactive showcase running directly in the Preloader, Hero, and About sections of this site.'
+      honestNote: 'Live interactive showcase running directly in the Hero and About sections of this site.'
     },
     {
       id: 'manual-3d-lanyard-card',
@@ -398,6 +399,8 @@ export const DEFAULT_PROJECTS_CURATION = {
 };
 
 // Curated verified certificates ordered strongest first with real PDFs & rendered thumbnails.
+export const CERTIFICATES_UPDATED_AT = '2026-12-27T10:00:00.000Z';
+
 export const CURATED_CERTIFICATES = [
   {
     id: 'cert-gcloud-labs',
@@ -776,7 +779,7 @@ export const CURATED_CERTIFICATES = [
   },
   {
     id: 'award-ppp-math',
-    title: '1st Place, National Mathematics (Pekan Prestasi Pancasila)',
+    title: 'Gold Medal and 2nd Rank, National Mathematics (Pekan Prestasi Pancasila)',
     issuer: 'Brilian Olimpiade Indonesia (BOI)',
     issuerCode: 'GOLD',
     accent: '#facc15',

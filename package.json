@@ -20,6 +20,9 @@
   "dependencies": {
     "@emailjs/browser": "^4.4.1",
     "@eslint/config-array": "^0.21.0",
+    "@fontsource/cascadia-code": "^6.0.1",
+    "@fontsource/poppins": "^6.0.0",
+    "@fontsource/rubik": "^6.0.0",
     "@react-three/drei": "^9.114.6",
     "@react-three/fiber": "^8.17.14",
     "@react-three/rapier": "^1.5.0",

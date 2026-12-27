@@ -1,7 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { motion, AnimatePresence } from "framer-motion";
 import { FaShieldAlt } from 'react-icons/fa';
-import bangzenLogo from '../assets/images/BGZENBGIJObulat.png';
+import bangzenLogo from '../assets/images/logo-256.webp';
 import { useNavbar } from '../contexts/NavbarContext';
 import { useAdmin } from '../contexts/AdminContext';
 import { subscribeSiteSettings, DEFAULT_SITE_SETTINGS } from '../services/settingsService';
@@ -227,7 +227,7 @@ const Header = () => {
                       <span className="block font-moderniz text-sm lg:text-base text-[#00ffdc] leading-snug">
                         {siteSettings.fullName || DEFAULT_SITE_SETTINGS.fullName}
                       </span>
-                      <span className="block font-cascadia text-[11px] text-cyan-100 leading-snug mt-0.5">
+                      <span className="hidden lg:block font-cascadia text-[11px] text-cyan-100 leading-snug mt-0.5">
                         {siteSettings.tagline || DEFAULT_SITE_SETTINGS.tagline}
                       </span>
                     </div>

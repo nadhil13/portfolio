@@ -5,7 +5,7 @@
 **Software Engineering · Data/AI · Quality Assurance**
 
 Final-year Informatics Engineering student at Institut Teknologi PLN (GPA 3.81/4.00, expected 2027).  
-*Open to software engineering, data/AI, and QA internship opportunities in 2027.*
+*Available for software, data/AI, QA and product internships from January 2027, ready to work on site in Jakarta.*
 
 [![Live Site](https://img.shields.io/badge/Live_Demo-Vercel-00ffdc?style=for-the-badge&logo=vercel&logoColor=060010)](https://portfolio-omega-ten-o1q0isz57l.vercel.app/)
 [![CI Build & Audit](https://github.com/nadhil13/portfolio/actions/workflows/ci.yml/badge.svg)](https://github.com/nadhil13/portfolio/actions/workflows/ci.yml)
@@ -95,13 +95,13 @@ flowchart LR
 
 | Project | Role & Scope | Tech Stack | Links |
 | :--- | :--- | :--- | :--- |
-| **PERFORMA ITPLN** | Software Dev Intern, BPK PRP ITPLN (Sep-Dec 2026) · 29 KPIs, 4 BSC perspectives, 47 fields, 22 work units | React, Vite, Node.js API, Turso | [Live](https://iku-kpi.vercel.app/) · [GitHub](https://github.com/nadhil13/IKU-KPI) |
+| **PERFORMA ITPLN** | Software Dev Intern, BPK PRP ITPLN (Sep-Dec 2026) · 29 KPIs, 4 BSC perspectives, 47 fields, 22 work units, 71 automated tests | React, Vite, Node.js REST API, SQLite / Turso | [Live](https://iku-kpi.vercel.app/) · [GitHub](https://github.com/nadhil13/IKU-KPI) |
 | **SIPETRI** | Collaborator & QA Engineer · Batch QA across 77 accounts (Admin, 20 Leadership, 55 Units) and 375 Batch 3 QA docs | React, Vite, Node.js API, PostgreSQL | Internal campus system (case study in modal) |
 | **PLN Warehouse Material Return** | Intern, PT PLN (Persero) ULP Tabing (Feb 2026) · Digitized returns + official Piagam Penghargaan | React, TypeScript, Firebase, Capacitor | [GitHub](https://github.com/nadhil13/pln-ulp-tabing) |
-| **GridForecast** | Serverless ML electricity demand & carbon impact forecasting (Linear Regression R² 0.96, SVR R² 0.97) | Next.js, TypeScript, Python ML, Recharts | [GitHub](https://github.com/nadhil13/GridForecast) |
-| **Sistem Pakar Listrik** | Sugeno fuzzy-logic household electricity audit with transparent step-by-step calculation traces | JavaScript, Fuzzy Logic, HTML5, CSS3 | [Live](https://sistem-pakar-listrik.vercel.app) · [GitHub](https://github.com/nadhil13/sistem-pakar-listrik) |
+| **GridForecast** | Electricity demand projection to 2050 with Linear Regression and SVR, trained on simulated 1990 - 2024 data | Next.js, TypeScript, Python ML, Recharts | [GitHub](https://github.com/nadhil13/GridForecast) |
+| **Sistem Pakar Listrik** | Sugeno fuzzy-logic household electricity audit with transparent step-by-step calculation traces | React, Vite, Fuzzy Logic, Recharts | [Live](https://sistem-pakar-listrik.vercel.app) · [GitHub](https://github.com/nadhil13/sistem-pakar-listrik) |
 | **BakeryStore** | Full-stack storefront & Firebase-backed inventory management dashboard | React, Vite, Tailwind CSS, Firebase | [Live](https://bakerystore-gules.vercel.app) · [GitHub](https://github.com/nadhil13/bakerystore) |
-| **Pamantiak Web** | Event landing & online participant registration portal | Next.js, TypeScript, Tailwind CSS | [Live](https://pamantiak-smanju.vercel.app) · [GitHub](https://github.com/nadhil13/pamantiak-web) |
+| **Pamantiak Web** | Event landing & online participant registration portal | Next.js, TypeScript, Firebase, Cloudinary | [Live](https://pamantiak-smanju.vercel.app) · [GitHub](https://github.com/nadhil13/pamantiak-web) |
 
 *Plus 2 interactive 3D showcases (**Interactive Spline 3D Robot** and **Physics 3D Lanyard ID Card**) under the `3D Design` filter.*
 
@@ -199,6 +199,7 @@ portfolio/
 ## Contact & Verified Profiles
 
 - **Live Portfolio:** https://portfolio-omega-ten-o1q0isz57l.vercel.app/
+- **Second Portfolio:** https://nadhil-portfolio-five.vercel.app/
 - **Email:** nadhil564@gmail.com
 - **LinkedIn:** https://www.linkedin.com/in/muhammadnadhilarsy/
 - **GitHub:** https://github.com/nadhil13

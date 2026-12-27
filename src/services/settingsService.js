@@ -17,18 +17,18 @@ const LOCAL_CV_BLOB_ID = 'site-cv-pdf-latest';
 export const DEFAULT_SITE_SETTINGS = {
   fullName: 'Muhammad Nadhil Arsy Al-Wafi',
   shortName: 'Nadhil Arsy',
-  tagline: 'Software Engineering · Data/AI · QA',
+  tagline: 'Software Engineering · Data/AI · QA · Product',
   email: 'nadhil564@gmail.com',
   linkedin: 'https://www.linkedin.com/in/muhammadnadhilarsy/',
   github: 'https://github.com/nadhil13',
   instagram: 'https://www.instagram.com/_ndlasy',
   instagramHandle: '@_ndlasy',
-  location: 'Jakarta, Indonesia',
+  location: 'Padang, Indonesia',
   education: 'Informatics Engineering, ITPLN',
-  availability: 'Open to software engineering, data/AI, and QA internship opportunities in 2027.',
-  availabilityShort: 'Open to 2027 Internships',
+  availability: 'Available for a software, data/AI, QA or product internship from January 2027. Ready to work on site in Jakarta.',
+  availabilityShort: 'Available from January 2027 · Ready for Jakarta',
   heroSummary:
-    'Informatics Engineering student at Institut Teknologi PLN (GPA 3.81/4.00) building institutional web platforms, warehouse digitization apps, and structured QA workflows. Open to software engineering, data/AI, and QA internship opportunities in 2027.',
+    'Final-year Informatics Engineering student at Institut Teknologi PLN (GPA 3.81/4.00). I built PERFORMA ITPLN, a KPI platform for 22 university work units with 71 automated tests, and a warehouse app that earned an official PLN award. Available for internships from January 2027, ready for Jakarta.',
   gpaValue: '3.81',
   gpaTitle: 'ITPLN GPA / 4.00',
   gpaDescription: 'Informatics Engineering · SAQ Lab since Aug 2024',
@@ -39,9 +39,9 @@ export const DEFAULT_SITE_SETTINGS = {
   aboutParagraph1:
     'Final-year Informatics Engineering student at Institut Teknologi PLN (GPA 3.81/4.00, expected 2027) and Laboratory Assistant at the Software Architecture & Quality (SAQ) Lab since Aug 2024.',
   aboutParagraph2:
-    'Experienced as a Software Development Intern at PRP ITPLN (Sep-Dec 2026, building PERFORMA ITPLN for 22 work units) and an Intern at PT PLN (Persero) ULP Tabing (Feb 2026, awarded for the Warehouse Material Return Application), alongside structured batch QA on SIPETRI and serving as Google Student Ambassador (Class of 2025).',
+    'Software Development Intern at PRP ITPLN (Sep - Dec 2026), where I built PERFORMA ITPLN with React, a Node.js REST API and SQLite. Before that, a remote part-time Personal & Operational Assistant for Joseph Saputra (May - Jul 2026) and an intern at PLN ULP Tabing (Feb 2026), awarded for the Warehouse Material Return application. As a Google Student Ambassador (Class of 2025), I organized 2 campus events with about 120 participants each, 240 in total.',
   aboutHighlights: [
-    'PRP ITPLN Intern',
+    'PRP ITPLN Intern, 2026',
     'SAQ Lab Assistant',
     'PLN ULP Tabing Awardee',
     'Google Student Ambassador'
@@ -52,9 +52,21 @@ export const DEFAULT_SITE_SETTINGS = {
   cvUrl: '/certificates/cv.pdf',
   cvFileName: 'CV_Muhammad_Nadhil_Arsy_Al-Wafi.pdf',
   cvLocalBlobId: '',
-  cvUpdatedAt: '2026-12-22T00:00:00.000Z',
-  updatedAt: '2026-12-22T00:00:00.000Z'
+  cvUpdatedAt: '2026-12-27T10:00:00.000Z',
+  updatedAt: '2026-12-27T10:00:00.000Z'
 };
+
+export const NEW_PORTFOLIO_URL = 'https://nadhil-portfolio-five.vercel.app/';
+
+// The newest text wins: saved settings older than this release are replaced by the defaults above,
+// and anything saved from the admin panel afterwards replaces the defaults again.
+function withFreshDefaults(saved) {
+  if (!saved) return { ...DEFAULT_SITE_SETTINGS };
+  const savedAt = Date.parse(saved.updatedAt || '') || 0;
+  return savedAt >= Date.parse(DEFAULT_SITE_SETTINGS.updatedAt)
+    ? { ...DEFAULT_SITE_SETTINGS, ...saved }
+    : { ...DEFAULT_SITE_SETTINGS };
+}
 
 export function normalizeHighlights(raw) {
   if (Array.isArray(raw)) {
@@ -72,7 +84,7 @@ export function normalizeHighlights(raw) {
 function readLocalSettings() {
   try {
     const raw = localStorage.getItem(STORAGE_KEY);
-    return raw ? { ...DEFAULT_SITE_SETTINGS, ...JSON.parse(raw) } : { ...DEFAULT_SITE_SETTINGS };
+    return withFreshDefaults(raw ? JSON.parse(raw) : null);
   } catch {
     return { ...DEFAULT_SITE_SETTINGS };
   }
@@ -156,7 +168,7 @@ export function subscribeSiteSettings(onUpdate) {
         doc(db, 'portfolio_config', 'settings'),
         (snap) => {
           if (snap.exists()) {
-            const merged = { ...DEFAULT_SITE_SETTINGS, ...snap.data() };
+            const merged = withFreshDefaults(snap.data());
             writeLocalSettings(merged);
             hydrateAndEmit(merged);
           }

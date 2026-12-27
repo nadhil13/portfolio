@@ -42,7 +42,7 @@ const TIMELINES = ['Q1 - Q2 2027', 'Q3 - Q4 2027', 'Flexible in 2027', 'Immediat
 
 const PROOF_CHIPS = [
   'Software Engineering, Data/AI, QA',
-  'Jakarta, Indonesia',
+  'Ready for Jakarta',
   'Final-year Informatics, ITPLN'
 ];
 
@@ -193,7 +193,7 @@ const AdvancedContactForm = () => {
       <div className="text-center mb-10 space-y-4">
         <div className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-emerald-500/10 border border-emerald-400/35 text-xs font-cascadia font-semibold text-emerald-300">
           <span className="w-2 h-2 rounded-full bg-emerald-400" aria-hidden="true" />
-          <span>Open to 2027 Internships</span>
+          <span>Available from January 2027</span>
         </div>
 
         <h2 className="text-2xl sm:text-3xl md:text-4xl lg:text-5xl font-bold font-moderniz text-white tracking-tight">

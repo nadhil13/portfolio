@@ -8,7 +8,7 @@ import {
   where
 } from 'firebase/firestore';
 import { db } from '../lib/firebase';
-import { CURATED_CERTIFICATES } from '../data/curationDefaults';
+import { CURATED_CERTIFICATES, CERTIFICATES_UPDATED_AT } from '../data/curationDefaults';
 import {
   putLocalBlob,
   getLocalBlob,
@@ -62,7 +62,7 @@ function getDefaultSeededCertificates() {
         ? 'image/png'
         : '',
     missingFile: !cert.pdfPath && !cert.image,
-    updatedAt: '2026-12-22T00:00:00.000Z'
+    updatedAt: CERTIFICATES_UPDATED_AT
   }));
 }
 
@@ -102,7 +102,10 @@ function mergeCertificateLists(defaultsList, ...overrideLists) {
         item.id === 'cert-bees' && /no expiry recorded/i.test(String(item.validUntil || ''))
           ? 'No expiry date'
           : item.validUntil ?? prev.validUntil ?? '';
-      map.set(item.id, { ...prev, ...item, validUntil });
+      // Copies saved before this release keep their files and order, but use the corrected title and date
+      const isOlder = prev.title && (Date.parse(item.updatedAt || '') || 0) < Date.parse(CERTIFICATES_UPDATED_AT);
+      const corrected = isOlder ? { title: prev.title, issuer: prev.issuer, date: prev.date } : {};
+      map.set(item.id, { ...prev, ...item, ...corrected, validUntil });
     });
   });
   return Array.from(map.values())

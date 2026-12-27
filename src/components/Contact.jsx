@@ -267,7 +267,7 @@ const Contact = () => {
                 </div>
                 <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-emerald-500/10 border border-emerald-400/35 text-[11px] font-cascadia font-semibold text-emerald-300">
                   <span className="w-1.5 h-1.5 rounded-full bg-emerald-400" aria-hidden="true" />
-                  2027 Intern
+                  Jan 2027
                 </span>
               </div>
 

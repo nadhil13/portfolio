@@ -115,6 +115,23 @@ export function mergeCurationWithDefaults(remoteOrLocal) {
     return DEFAULT_PROJECTS_CURATION;
   }
   const mergedOverrides = { ...DEFAULT_PROJECTS_CURATION.overrides };
+
+  // Saved before this release: keep the owner's visibility, order and cover choices, but use the corrected texts.
+  const savedAt = Date.parse(remoteOrLocal.updatedAt || '') || 0;
+  if (savedAt < Date.parse(DEFAULT_PROJECTS_CURATION.updatedAt)) {
+    Object.entries(remoteOrLocal.overrides || {}).forEach(([repoKey, custom]) => {
+      if (!mergedOverrides[repoKey]) {
+        mergedOverrides[repoKey] = custom;
+        return;
+      }
+      const kept = {};
+      ['visible', 'featured', 'order'].forEach((key) => {
+        if (custom?.[key] !== undefined) kept[key] = custom[key];
+      });
+      mergedOverrides[repoKey] = { ...mergedOverrides[repoKey], ...kept };
+    });
+    return { ...DEFAULT_PROJECTS_CURATION, overrides: mergedOverrides };
+  }
   if (remoteOrLocal.overrides && typeof remoteOrLocal.overrides === 'object') {
     Object.entries(remoteOrLocal.overrides).forEach(([repoKey, custom]) => {
       const nextEntry = {

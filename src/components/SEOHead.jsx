@@ -2,8 +2,8 @@ import { useEffect } from 'react';
 
 const SEOHead = ({
   title = 'Muhammad Nadhil Arsy Al-Wafi | Software Engineering, Data/AI & QA Portfolio',
-  description = 'Informatics Engineering student at Institut Teknologi PLN (GPA 3.81/4.00). Projects: PERFORMA ITPLN, SIPETRI QA, and PLN ULP Tabing Warehouse App. Open to software engineering, data/AI, and QA internship opportunities in 2027.',
-  keywords = 'Muhammad Nadhil Arsy Al-Wafi, ITPLN, software engineering intern, full-stack developer, React, Vite, Node.js, PostgreSQL, Turso, Python, QA, Google Cloud, portfolio',
+  description = 'Informatics Engineering student at Institut Teknologi PLN (GPA 3.81/4.00). Projects: PERFORMA ITPLN, SIPETRI QA, and PLN ULP Tabing Warehouse App. Available for software, data/AI, QA and product internships from January 2027, ready for Jakarta.',
+  keywords = 'Muhammad Nadhil Arsy Al-Wafi, ITPLN, software engineering intern, full-stack developer, React, Vite, Node.js, SQLite, Firebase, Python, QA, Google Cloud, portfolio',
   image = 'https://portfolio-omega-ten-o1q0isz57l.vercel.app/depan.png',
   url = 'https://portfolio-omega-ten-o1q0isz57l.vercel.app',
   type = 'website'

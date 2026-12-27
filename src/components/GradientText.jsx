@@ -54,7 +54,7 @@ export default function LoopingGradientText({
 
   return (
     // Kontainer utama dibuat transparan, hapus kelas seperti 'backdrop-blur'
-    <div className={`relative flex w-full items-center justify-start ${className}`}>
+    <div className={`relative flex w-full items-center justify-center lg:justify-start ${className}`}>
       {/* Teks dengan gradien */}
       <div
         className="inline-block relative z-2 text-left text-base sm:text-lg lg:text-xl font-medium text-transparent bg-cover animate-gradient"

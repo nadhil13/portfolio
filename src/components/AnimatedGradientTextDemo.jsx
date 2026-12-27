@@ -24,7 +24,7 @@ export function AnimatedGradientTextDemo() {
         colorFrom="#7ce8ff"
         colorTo="#00ffdc"
       >
-        Open to 2027 SWE, Data/AI &amp; QA Internships
+        Available for internships from January 2027
       </AnimatedGradientText>
       <ChevronRight
         className="ml-1 size-3 sm:size-4 stroke-neutral-500 transition-transform duration-300 ease-in-out group-hover:translate-x-0.5"

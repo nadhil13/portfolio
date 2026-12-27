@@ -3,12 +3,13 @@ import {
   FaArrowUp,
   FaDownload,
   FaEnvelope,
+  FaExternalLinkAlt,
   FaGithub,
   FaInstagram,
   FaLinkedin,
   FaMapMarkerAlt
 } from 'react-icons/fa';
-import { subscribeSiteSettings, DEFAULT_SITE_SETTINGS } from '../services/settingsService';
+import { subscribeSiteSettings, DEFAULT_SITE_SETTINGS, NEW_PORTFOLIO_URL } from '../services/settingsService';
 
 const Footer = () => {
   const [settings, setSettings] = useState(DEFAULT_SITE_SETTINGS);
@@ -51,7 +52,7 @@ const Footer = () => {
             </p>
             <div className="inline-flex items-center gap-2 px-3 py-1.5 rounded-lg bg-emerald-500/10 border border-emerald-400/30 text-xs font-medium text-emerald-300">
               <span className="w-2 h-2 rounded-full bg-emerald-400 flex-shrink-0" aria-hidden="true" />
-              <span>{settings.availabilityShort || 'Open to 2027 Internships'}</span>
+              <span>{settings.availabilityShort || DEFAULT_SITE_SETTINGS.availabilityShort}</span>
             </div>
             <p className="text-xs text-slate-300 flex items-center gap-1.5 pt-1">
               <FaMapMarkerAlt className="w-3 h-3 text-[#00ffdc]" aria-hidden="true" />
@@ -89,6 +90,17 @@ const Footer = () => {
                 >
                   <FaDownload className="w-3 h-3" aria-hidden="true" />
                   <span>Download CV</span>
+                </a>
+              </li>
+              <li>
+                <a
+                  href={NEW_PORTFOLIO_URL}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-flex items-center gap-2 min-h-[36px] text-[#00ffdc] hover:text-cyan-200 font-medium transition-colors"
+                >
+                  <FaExternalLinkAlt className="w-3 h-3" aria-hidden="true" />
+                  <span>My other portfolio</span>
                 </a>
               </li>
             </ul>

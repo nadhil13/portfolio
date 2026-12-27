@@ -573,7 +573,7 @@ const ProjectCard = ({ project, onOpenDetail }) => (
                 </span>
               )}
               {project.pushedAt && <span>Updated {formatShortDate(project.pushedAt)}</span>}
-              {!project.fromGitHub && !project.internalOnly && (
+              {!project.fromGitHub && !project.internalOnly && project.category === '3D Design' && (
                 <span className="text-cyan-200">Interactive 3D showcase</span>
               )}
             </>

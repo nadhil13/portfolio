@@ -28,7 +28,7 @@ html.lenis, html.lenis body { height: auto; }
 .lenis.lenis-smooth { scroll-behavior: auto !important; }
 .lenis.lenis-smooth [data-lenis-prevent] { overscroll-behavior: contain; }
 .lenis.lenis-stopped { overflow: hidden; }
-.wmask { display: inline-block; overflow: hidden; vertical-align: bottom; padding-bottom: 0.14em; margin-bottom: -0.14em; }
+.wmask { display: inline-block; overflow: hidden; vertical-align: bottom; padding: 0.2em 0.12em 0.16em 0; margin: -0.2em -0.12em -0.16em 0; }
 .wword { display: inline-block; transform-origin: 0% 100%; will-change: transform; }
 `;
 if (typeof document !== 'undefined' && !document.querySelector('style[data-scroll-motion]')) {

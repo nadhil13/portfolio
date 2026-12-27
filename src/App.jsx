@@ -1,23 +1,17 @@
 // src/App.jsx
-import React, { useState, useEffect, useCallback, useRef } from 'react';
+import React, { Suspense, lazy, useState, useEffect, useCallback, useRef } from 'react';
 import Header from './components/Header';
 import Squares from './components/Squares';
-import TextGenerateEffect from "./components/text-generate-effect";
 import GradientText from './components/GradientText';
 import { AnimatedGradientTextDemo } from './components/AnimatedGradientTextDemo';
 import Skills from './components/Skills';
-import { ButtonMovingBorder } from './components/MovingBorderButton';
 import { motion } from "framer-motion";
 // Tambahkan FaCube untuk ikon tombol
 import { FaGithub, FaInstagram, FaLinkedin, FaDownload, FaBriefcase, FaCode, FaCertificate, FaGlobe, FaArrowRight, FaCube } from 'react-icons/fa';
-import ProfileCard from './components/ProfileCard/ProfileCard';
-import ZAINFIX from './assets/images/ZAINFIX.png';
-import { IconCloud } from './components/IconCloud';
 import { VelocityScroll } from './components/VelocityScroll';
 import ProjectSection from './components/ProjectSection';
 import Contact from './components/Contact';
 import Footer from './components/Footer';
-import AdminDashboard from './components/admin/AdminDashboard';
 import { NavbarProvider } from './contexts/NavbarContext';
 import { AdminProvider } from './contexts/AdminContext';
 import { ThemeProvider } from './contexts/ThemeContext';
@@ -34,32 +28,38 @@ import {
 import { refreshScrollMotion } from './lib/scrollMotion';
 
 import InteractiveButton from './components/InteractiveButton';
-import LazyImage from './components/LazyImage';
-import Enhanced3DToggle from './components/Enhanced3DToggle';
 
-import ThemeToggle from './components/ThemeToggle';
-import GlassmorphicCard from './components/GlassmorphicCard';
-import NeumorphicElement from './components/NeumorphicElement';
-import { useScrollAnimations } from './hooks/useScrollAnimations';
 
 import LiveProjectPreview from './components/LiveProjectPreview';
 import AdvancedContactForm from './components/AdvancedContactForm';
 import SEOHead from './components/SEOHead';
 import PerformanceOptimizer from './components/PerformanceOptimizer';
 import ResponsiveWrapper from './components/ResponsiveWrapper';
-import ResponsiveDebugger from './components/ResponsiveDebugger';
 
 import { useResponsive } from './hooks/useResponsive';
 
-import Lanyard from './components/Lanyard/Lanyard';
+import Scene3DBoundary from './components/Scene3DBoundary';
+import { hasWebGL } from './lib/webgl';
+
+// Heavy parts load only when they are needed
+const AdminDashboard = lazy(() => import('./components/admin/AdminDashboard'));
+const Lanyard = lazy(() => import('./components/Lanyard/Lanyard'));
+
+const StaticLanyard = () => (
+  <img
+    src="/assets/lanyard-static-transparent.webp"
+    alt="Muhammad Nadhil Arsy Al-Wafi Lanyard ID Card"
+    className="w-full h-full object-contain select-none"
+  />
+);
 
 // Enhanced Safe Spline Component with true-transparent Sleep Mode when 3D Off, reduced-motion, or WebGL unavailable
 const SafeSpline = ({
   scene,
   className = '',
   enabled = true,
-  activeImage = '/assets/robot-active-transparent.png',
-  sleepImage = '/assets/robot-sleep-transparent.png',
+  activeImage = '/assets/robot-active-transparent.webp',
+  sleepImage = '/assets/robot-sleep-transparent.webp',
   label = 'Interactive 3D Robot',
   lazyMount = true,
   compactBadge = false,
@@ -71,6 +71,7 @@ const SafeSpline = ({
   const [isNearViewport, setIsNearViewport] = useState(!lazyMount);
   const [Spline, setSpline] = useState(null);
   const [sceneReady, setSceneReady] = useState(false);
+  const [canUse3d] = useState(() => hasWebGL());
   const [error, setError] = useState(false);
   const [slowFallback, setSlowFallback] = useState(false);
   const [retryCount, setRetryCount] = useState(0);
@@ -121,8 +122,9 @@ const SafeSpline = ({
 
   const isReducedSleep = prefersReduced && !forceInteractive;
   const isErrorSleep = error || slowFallback;
-  const isSleeping = !enabled || isReducedSleep || isErrorSleep;
-  const shouldMountWebGL = isNearViewport && !isSleeping;
+  // A failed or missing 3D engine shows the awake robot picture; only 'Disable 3D' puts the robot to sleep.
+  const isSleeping = !enabled || isReducedSleep;
+  const shouldMountWebGL = canUse3d && isNearViewport && !isSleeping && !isErrorSleep;
 
   const loadSplineModule = useCallback(
     async (attempt = 1) => {
@@ -222,7 +224,7 @@ const SafeSpline = ({
         >
           <span className="w-1.5 h-1.5 rounded-full bg-slate-400 flex-shrink-0" aria-hidden="true" />
           <span>{isReducedSleep ? 'Reduced Motion · Sleep' : '3D Sleep'}</span>
-          {(isReducedSleep || isErrorSleep) && enabled && (
+          {isReducedSleep && enabled && (
             <button
               type="button"
               onClick={handleWakeRetry}
@@ -267,21 +269,29 @@ const SafeSpline = ({
           transition={{ duration: 0.5, ease: 'easeOut' }}
           className="relative z-10 w-full h-full"
         >
-          <Spline
-            scene={scene}
-            {...props}
-            onLoad={() => {
-              setSceneReady(true);
-              setSlowFallback(false);
-              onLoadStateChange?.({ loading: false, error: false, loaded: true });
-            }}
-            onError={(err) => {
-              console.warn('Spline render error:', err);
+          <Scene3DBoundary
+            onFail={() => {
               setError(true);
               setSceneReady(false);
               onLoadStateChange?.({ loading: false, error: true, loaded: false });
             }}
-          />
+          >
+            <Spline
+              scene={scene}
+              {...props}
+              onLoad={() => {
+                setSceneReady(true);
+                setSlowFallback(false);
+                onLoadStateChange?.({ loading: false, error: false, loaded: true });
+              }}
+              onError={(err) => {
+                console.warn('Spline render error:', err);
+                setError(true);
+                setSceneReady(false);
+                onLoadStateChange?.({ loading: false, error: true, loaded: false });
+              }}
+            />
+          </Scene3DBoundary>
         </motion.div>
       )}
     </div>
@@ -294,6 +304,15 @@ function App() {
     () => typeof window !== 'undefined' && window.location.pathname.startsWith('/admin')
   );
   const [siteSettings, setSiteSettings] = useState(DEFAULT_SITE_SETTINGS);
+  const [canUse3d] = useState(() => hasWebGL());
+  const [isDesktopWide, setIsDesktopWide] = useState(() => window.matchMedia('(min-width: 1024px)').matches);
+
+  useEffect(() => {
+    const mq = window.matchMedia('(min-width: 1024px)');
+    const onChange = (e) => setIsDesktopWide(e.matches);
+    mq.addEventListener('change', onChange);
+    return () => mq.removeEventListener('change', onChange);
+  }, []);
   // 1. State untuk mengontrol visibilitas aset 3D (default: aktif)
   const [is3dEnabled, setIs3dEnabled] = useState(true); // Changed to true to enable 3D
   const [splineLoadState, setSplineLoadState] = useState({ loading: true, error: false, loaded: false });
@@ -428,7 +447,9 @@ function App() {
       <ThemeProvider>
         <AdminProvider>
           <SEOHead title="Admin Dashboard | Muhammad Nadhil Arsy Al-Wafi" />
-          <AdminDashboard onExitToPublic={() => navigateRoute('/')} />
+          <Suspense fallback={<div className="min-h-screen bg-[#060010]" />}>
+            <AdminDashboard onExitToPublic={() => navigateRoute('/')} />
+          </Suspense>
         </AdminProvider>
       </ThemeProvider>
     );
@@ -509,7 +530,7 @@ function App() {
                       {siteSettings.heroSummary || DEFAULT_SITE_SETTINGS.heroSummary}
                     </p>
                     <div className="flex flex-wrap gap-1.5 sm:gap-2 mt-2 sm:mt-3 justify-center lg:justify-start">
-                      {['Full-Stack Web', 'Software QA', 'Data & AI', 'Cloud'].map((skill, i) => (
+                      {['Full-Stack Web', 'Software QA', 'Data & AI', 'Product'].map((skill, i) => (
                         <motion.span
                           key={skill}
                           initial={{ opacity: 0, scale: 0.8 }}
@@ -525,7 +546,15 @@ function App() {
                 <motion.div initial={{ opacity: 0, scale: 0.8 }} animate={{ opacity: 1, scale: 1 }} transition={{ duration: 0.7, delay: 0.7, ease: "easeOut" }}>
                     <Skills />
                 </motion.div>
-                <motion.div initial={{ opacity: 0, y: 40 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.7, delay: 1.0, ease: "easeOut" }} className="flex flex-row gap-2 sm:gap-3 mt-2 sm:mt-3 justify-center lg:justify-start">
+                <motion.div initial={{ opacity: 0, y: 40 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.7, delay: 1.0, ease: "easeOut" }} className="flex flex-row flex-wrap items-center gap-2 sm:gap-3 mt-2 sm:mt-3 justify-center lg:justify-start">
+                    <a
+                      href={siteSettings.resolvedCvUrl || siteSettings.cvUrl || '/certificates/cv.pdf'}
+                      download={siteSettings.cvFileName || 'CV_Muhammad_Nadhil_Arsy_Al-Wafi.pdf'}
+                      className="inline-flex h-11 items-center gap-2 rounded-card-md bg-[#00ffdc] px-5 text-sm font-bold text-[#060010] transition-transform duration-200 hover:scale-[1.03] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white"
+                    >
+                      <FaDownload className="h-3.5 w-3.5" aria-hidden="true" />
+                      Download CV
+                    </a>
                     <a href={siteSettings.github || "https://github.com/nadhil13"} target="_blank" rel="noopener noreferrer" aria-label="GitHub Profile" className="group relative flex h-10 w-10 items-center justify-center rounded-card-md border border-dark-700 bg-dark-900/80 text-white transition-all duration-300 hover:border-primary-400 hover:bg-dark-800 hover:shadow-glow-primary-md backdrop-blur-sm">
                         <FaGithub className="h-4 w-4 text-slate-200 transition-all duration-300 group-hover:text-primary-300" />
                     </a>
@@ -547,8 +576,8 @@ function App() {
                   <SafeSpline
                     scene="https://prod.spline.design/FcZ66SFMX1YbF-0I/scene.splinecode"
                     enabled={is3dEnabled}
-                    activeImage="/assets/robot-active-transparent.png"
-                    sleepImage="/assets/robot-sleep-transparent.png"
+                    activeImage="/assets/robot-active-transparent.webp"
+                    sleepImage="/assets/robot-sleep-transparent.webp"
                     label="Interactive Spline 3D Robot in Hero"
                     lazyMount={true}
                     compactBadge={true}
@@ -563,7 +592,7 @@ function App() {
                   className="flex lg:hidden w-[108px] sm:w-[130px] h-[205px] sm:h-[235px] items-start justify-center flex-shrink-0 -mt-2"
                 >
                   <img
-                    src="/assets/lanyard-static-transparent.png"
+                    src="/assets/lanyard-static-transparent.webp"
                     alt="Muhammad Nadhil Arsy Al-Wafi Lanyard ID Card"
                     className={`w-full h-full object-contain select-none transition-all duration-500 ${
                       is3dEnabled
@@ -579,14 +608,22 @@ function App() {
                 data-hero-lanyard-stage="true"
                 className="hidden lg:flex lg:col-span-3 lg:order-3 justify-center items-center h-[640px] xl:h-[700px] lg:-mt-4 w-full relative z-10 overflow-hidden"
               >
-                <Lanyard
-                  position={[0, 0, 17.5]}
-                  gravity={[0, -40, 0]}
-                  fov={30}
-                  transparent={true}
-                  anchorX={0}
-                  enabled={is3dEnabled}
-                />
+                {isDesktopWide && canUse3d ? (
+                  <Scene3DBoundary fallback={<StaticLanyard />}>
+                    <Suspense fallback={<StaticLanyard />}>
+                      <Lanyard
+                        position={[0, 0, 17.5]}
+                        gravity={[0, -40, 0]}
+                        fov={30}
+                        transparent={true}
+                        anchorX={0}
+                        enabled={is3dEnabled}
+                      />
+                    </Suspense>
+                  </Scene3DBoundary>
+                ) : (
+                  <StaticLanyard />
+                )}
               </div>
             </section>
 
@@ -631,8 +668,8 @@ function App() {
                     <SafeSpline
                       scene="https://prod.spline.design/FcZ66SFMX1YbF-0I/scene.splinecode"
                       enabled={is3dEnabled}
-                      activeImage="/assets/robot-active-transparent.png"
-                      sleepImage="/assets/robot-sleep-transparent.png"
+                      activeImage="/assets/robot-active-transparent.webp"
+                      sleepImage="/assets/robot-sleep-transparent.webp"
                       label="Interactive Spline 3D Robot in About"
                       lazyMount={true}
                       className="w-full h-full"

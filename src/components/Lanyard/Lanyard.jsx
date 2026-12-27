@@ -33,7 +33,7 @@ class LanyardErrorBoundary extends React.Component {
       return (
         <div className="relative z-0 w-full h-full flex justify-center items-center">
           <img
-            src="/assets/lanyard-static-transparent.png"
+            src="/assets/lanyard-static-transparent.webp"
             alt="Muhammad Nadhil Arsy Al-Wafi 3D Lanyard ID Card"
             className="w-full h-full object-contain select-none opacity-90"
           />
@@ -86,7 +86,7 @@ const SafeLanyard = ({
     return (
       <div className="relative z-0 w-full h-full flex justify-center items-center">
         <img
-          src="/assets/lanyard-static-transparent.png"
+          src="/assets/lanyard-static-transparent.webp"
           alt="Muhammad Nadhil Arsy Al-Wafi Lanyard ID Card"
           className={`w-full h-full object-contain select-none transition-all duration-500 ${
             isStaticMode ? 'brightness-[0.84] saturate-[0.72] opacity-95' : 'opacity-100'
