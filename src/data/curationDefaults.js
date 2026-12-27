@@ -105,7 +105,7 @@ export const DEFAULT_PROJECTS_CURATION = {
         'Trains Linear Regression and SVR models (Python, pandas, scikit-learn) and projects 2025 - 2050 demand in TWh, with carbon impact estimates and CSV export.'
       ],
       metrics: [],
-      image: '/project-covers/gridforecast.png',
+      image: '/project-covers/gridforecast.webp',
       coverFocalPoint: '50% 45%',
       liveUrl: '',
       hideHomepage: true,
