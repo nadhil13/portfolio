@@ -44,7 +44,7 @@ export const DEFAULT_PROJECTS_CURATION = {
       ],
       liveUrl: 'https://iku-kpi.vercel.app/',
       liveLabel: 'Live',
-      image: '/project-covers/performa-itpln.png',
+      image: '/project-covers/performa-itpln.webp',
       coverFocalPoint: '50% 25%',
       honestNote:
         'Internal campus system. Live link opens the public entry page only; no internal credentials or operational unit data are exposed.'
@@ -133,7 +133,7 @@ export const DEFAULT_PROJECTS_CURATION = {
         'Evaluates 9 Sugeno fuzzy rules, shows the calculation behind each stage, and gives energy-saving recommendations.'
       ],
       metrics: [],
-      image: '/project-covers/sistem-pakar-listrik.png',
+      image: '/project-covers/sistem-pakar-listrik.webp',
       coverFocalPoint: '50% 45%',
       liveUrl: 'https://sistem-pakar-listrik.vercel.app',
       liveLabel: 'Live'
@@ -187,7 +187,7 @@ export const DEFAULT_PROJECTS_CURATION = {
         'Launched live event portal with responsive hero visuals and online registration.'
       ],
       metrics: [],
-      image: '/project-covers/pamantiak-web.png',
+      image: '/project-covers/pamantiak-web.webp',
       coverFocalPoint: '50% 40%',
       liveUrl: 'https://pamantiak-smanju.vercel.app',
       liveLabel: 'Live'
@@ -259,7 +259,7 @@ export const DEFAULT_PROJECTS_CURATION = {
       tech: ['React', 'Vite', 'Three.js', 'Spline'],
       outcomes: ['Established the 3D robot and lanyard concepts evolved into this portfolio.'],
       metrics: [],
-      image: '/project-covers/porto.jpg',
+      image: '/project-covers/porto.webp',
       coverFocalPoint: '50% 45%',
       liveUrl: '',
       hideHomepage: true
@@ -357,7 +357,7 @@ export const DEFAULT_PROJECTS_CURATION = {
         'Equipped with instant static 3D render fallback, viewport-aware mounting, and explicit 3D On/Off toggle.'
       ],
       metrics: [],
-      image: '/project-covers/spline-3d-robot.png',
+      image: '/project-covers/spline-3d-robot.webp',
       coverFocalPoint: '50% 50%',
       internalOnly: false,
       liveUrl: '',
@@ -388,7 +388,7 @@ export const DEFAULT_PROJECTS_CURATION = {
         'Wrapped in an error boundary with high-contrast loading and static fallback card.'
       ],
       metrics: [],
-      image: '/project-covers/lanyard-3d-card.png',
+      image: '/project-covers/lanyard-3d-card.webp',
       coverFocalPoint: '50% 42%',
       internalOnly: false,
       liveUrl: '',
@@ -413,7 +413,7 @@ export const CURATED_CERTIFICATES = [
     credentialId: '3f0d2596-10f0-4361-b83e-44a86e4f5543',
     verifyUrl: 'https://googlecloudapac.accredible.com/3f0d2596-10f0-4361-b83e-44a86e4f5543',
     pdfPath: '/certificates/google-cloud-technical-series.pdf',
-    image: '/certificate-images/google-cloud-technical-series.png',
+    image: '/certificate-images/google-cloud-technical-series.webp',
     category: 'Cloud & AI',
     tier: 'verified'
   },
@@ -428,7 +428,7 @@ export const CURATED_CERTIFICATES = [
     credentialId: '',
     verifyUrl: '',
     pdfPath: '/certificates/piagam-pln-ulp-tabing.pdf',
-    image: '/certificate-images/piagam-pln-ulp-tabing.png',
+    image: '/certificate-images/piagam-pln-ulp-tabing.webp',
     category: 'Award',
     tier: 'award'
   },
@@ -443,7 +443,7 @@ export const CURATED_CERTIFICATES = [
     credentialId: '0098.751/SER/1/D0/04/2026',
     verifyUrl: '',
     pdfPath: '/certificates/magang-pln-group.pdf',
-    image: '/certificate-images/magang-pln-group.png',
+    image: '/certificate-images/magang-pln-group.webp',
     category: 'Internship',
     tier: 'verified'
   },
@@ -458,7 +458,7 @@ export const CURATED_CERTIFICATES = [
     credentialId: '2VX3V5O3QPYQ',
     verifyUrl: 'https://www.dicoding.com/certificates/2VX3V5O3QPYQ',
     pdfPath: '',
-    image: '/certificate-images/dicoding-aws-genai.png',
+    image: '/certificate-images/dicoding-aws-genai.webp',
     category: 'Cloud & AI',
     tier: 'verified'
   },
@@ -473,7 +473,7 @@ export const CURATED_CERTIFICATES = [
     credentialId: '98XW8O210PM3',
     verifyUrl: 'https://www.dicoding.com/certificates/98XW8O210PM3',
     pdfPath: '',
-    image: '/certificate-images/dicoding-kiro.png',
+    image: '/certificate-images/dicoding-kiro.webp',
     category: 'Software Eng',
     tier: 'verified'
   },
@@ -488,7 +488,7 @@ export const CURATED_CERTIFICATES = [
     credentialId: 'JMZVLV4LQXN9',
     verifyUrl: 'https://www.dicoding.com/certificates/JMZVLV4LQXN9',
     pdfPath: '',
-    image: '/certificate-images/dicoding-ml.png',
+    image: '/certificate-images/dicoding-ml.webp',
     category: 'Data & AI',
     tier: 'verified'
   },
@@ -503,7 +503,7 @@ export const CURATED_CERTIFICATES = [
     credentialId: 'GRX50JO92Z0M',
     verifyUrl: 'https://www.dicoding.com/certificates/GRX50JO92Z0M',
     pdfPath: '',
-    image: '/certificate-images/dicoding-python.png',
+    image: '/certificate-images/dicoding-python.webp',
     category: 'Software Eng',
     tier: 'verified'
   },
@@ -608,7 +608,7 @@ export const CURATED_CERTIFICATES = [
     credentialId: 'DQLABINTP1SUBKRT',
     verifyUrl: '',
     pdfPath: '/certificates/Belajar Dasar Python.pdf',
-    image: '/certificate-images/Belajar Dasar Python.jpg',
+    image: '/certificate-images/Belajar Dasar Python.webp',
     category: 'Data & AI',
     tier: 'verified'
   },
@@ -623,7 +623,7 @@ export const CURATED_CERTIFICATES = [
     credentialId: 'DQLABINTR1TSKENB',
     verifyUrl: '',
     pdfPath: '/certificates/Belajar Dasar R.pdf',
-    image: '/certificate-images/Belajar Dasar R.jpg',
+    image: '/certificate-images/Belajar Dasar R.webp',
     category: 'Data & AI',
     tier: 'verified'
   },
@@ -713,7 +713,7 @@ export const CURATED_CERTIFICATES = [
     credentialId: '',
     verifyUrl: '',
     pdfPath: '/certificates/Golang.pdf',
-    image: '/certificate-images/Golang.jpg',
+    image: '/certificate-images/Golang.webp',
     category: 'Software Eng',
     tier: 'verified'
   },
@@ -728,7 +728,7 @@ export const CURATED_CERTIFICATES = [
     credentialId: '',
     verifyUrl: '',
     pdfPath: '/certificates/07.png',
-    image: '/certificate-images/07.png',
+    image: '/certificate-images/07.webp',
     category: 'Software Eng',
     tier: 'verified'
   },
@@ -743,7 +743,7 @@ export const CURATED_CERTIFICATES = [
     credentialId: '',
     verifyUrl: '',
     pdfPath: '/certificates/05.pdf',
-    image: '/certificate-images/05.png',
+    image: '/certificate-images/05.webp',
     category: 'Software Eng',
     tier: 'verified'
   },
@@ -773,7 +773,7 @@ export const CURATED_CERTIFICATES = [
     credentialId: '',
     verifyUrl: '',
     pdfPath: '/certificates/KOMPETISI FESTIVAL OLIMPIADE - Olimpiade Teknik Tingkat Nasional.pdf',
-    image: '/certificate-images/13.png',
+    image: '/certificate-images/13.webp',
     category: 'Award',
     tier: 'award'
   },
@@ -788,7 +788,7 @@ export const CURATED_CERTIFICATES = [
     credentialId: '',
     verifyUrl: '',
     pdfPath: '/certificates/PEKAN PRESTASI PANCASILA - MATEMATIKA.pdf',
-    image: '/certificate-images/14.png',
+    image: '/certificate-images/14.webp',
     category: 'Award',
     tier: 'award'
   },
@@ -803,7 +803,7 @@ export const CURATED_CERTIFICATES = [
     credentialId: '',
     verifyUrl: '',
     pdfPath: '/certificates/KOMPETISI CERDAS SAINS INDONESIA - MATEMATIKA.pdf',
-    image: '/certificate-images/12.png',
+    image: '/certificate-images/12.webp',
     category: 'Award',
     tier: 'award'
   },
@@ -818,7 +818,7 @@ export const CURATED_CERTIFICATES = [
     credentialId: '',
     verifyUrl: '',
     pdfPath: '/certificates/KOMPETISI CERDAS SAINS INDONESIA - KIMIA.pdf',
-    image: '/certificate-images/09.png',
+    image: '/certificate-images/09.webp',
     category: 'Award',
     tier: 'award'
   },
@@ -833,7 +833,7 @@ export const CURATED_CERTIFICATES = [
     credentialId: '',
     verifyUrl: '',
     pdfPath: '/certificates/KOMPETISI FESTIVAL OLIMPIADE - Olimpiade Matematika Tingkat Nasional.pdf',
-    image: '/certificate-images/10.png',
+    image: '/certificate-images/10.webp',
     category: 'Award',
     tier: 'award'
   },
@@ -848,7 +848,7 @@ export const CURATED_CERTIFICATES = [
     credentialId: '',
     verifyUrl: '',
     pdfPath: '/certificates/NADHIL-KIMIA.pdf',
-    image: '/certificate-images/11.png',
+    image: '/certificate-images/11.webp',
     category: 'Award',
     tier: 'award'
   },
@@ -864,7 +864,7 @@ export const CURATED_CERTIFICATES = [
     credentialId: '',
     verifyUrl: '',
     pdfPath: '/certificates/dicoding-ai-camp-talks-1.pdf',
-    image: '/certificate-images/dicoding-ai-camp-talks-1.png',
+    image: '/certificate-images/dicoding-ai-camp-talks-1.webp',
     category: 'Attendance',
     tier: 'attendance'
   },
@@ -879,7 +879,7 @@ export const CURATED_CERTIFICATES = [
     credentialId: '',
     verifyUrl: '',
     pdfPath: '/certificates/02.pdf',
-    image: '/certificate-images/kominfo.jpg',
+    image: '/certificate-images/kominfo.webp',
     category: 'Attendance',
     tier: 'attendance'
   }

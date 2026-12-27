@@ -105,6 +105,7 @@ function mergeCertificateLists(defaultsList, ...overrideLists) {
       // Copies saved before this release keep their files and order, but use the corrected title and date
       const isOlder = prev.title && (Date.parse(item.updatedAt || '') || 0) < Date.parse(CERTIFICATES_UPDATED_AT);
       const corrected = isOlder ? { title: prev.title, issuer: prev.issuer, date: prev.date } : {};
+      if (isOlder && String(item.image || '').startsWith('/certificate-images/')) corrected.image = prev.image;
       map.set(item.id, { ...prev, ...item, ...corrected, validUntil });
     });
   });
