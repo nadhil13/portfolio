@@ -1,6 +1,6 @@
 export const DEFAULT_PROJECTS_CURATION = {
-  version: 7,
-  updatedAt: '2026-12-27T10:00:00.000Z',
+  version: 8,
+  updatedAt: '2026-12-28T09:20:00.000Z',
   // Batch 4 owner curation locked: 6 GitHub Web/Apps + SIPETRI (7 Web/Apps) + 2 3D Design visible; rest hidden.
   defaultVisibleRepoKeys: [
     'IKU-KPI',
@@ -22,7 +22,7 @@ export const DEFAULT_PROJECTS_CURATION = {
       subtitle: 'Institutional KPI Management Platform',
       period: 'Sep - Dec 2026',
       organization: 'Performance Control Division (BPK), PRP ITPLN',
-      metricSummary: '29 KPIs · 22 Units · 71 Automated Tests',
+      metricSummary: '30 KPIs · 22 Units · 71 Automated Tests',
       description:
         'Full-stack KPI platform with a Node.js REST API, 4 Balanced Scorecard perspectives, per-unit data isolation, review workflows, and an audit trail.',
       problem:
@@ -31,15 +31,15 @@ export const DEFAULT_PROJECTS_CURATION = {
         'Software Development Intern, Performance Control Division (BPK), Planning and Development Center (PRP) ITPLN (Sep - Dec 2026). Designed and built the platform end-to-end.',
       tech: ['React', 'Vite', 'Node.js REST API', 'SQLite / Turso'],
       outcomes: [
-        'Structured 29 KPI indicators across 4 Balanced Scorecard perspectives and 47 data fields.',
+        'Structured 30 KPI indicators across 4 Balanced Scorecard perspectives and 49 data fields.',
         'Built per-unit data isolation for 22 work units (PICs) with role-based permissions.',
         'Implemented full submit, review, revision, approve, and lock workflow with evidence verification and an audit trail.',
         'Added automated scoring, PDF and Excel reports, and a suite of 71 automated tests.'
       ],
       metrics: [
-        { label: 'KPI Indicators', value: '29' },
+        { label: 'KPI Indicators', value: '30' },
         { label: 'BSC Perspectives', value: '4' },
-        { label: 'Data Fields', value: '47' },
+        { label: 'Data Fields', value: '49' },
         { label: 'Work Units', value: '22' }
       ],
       liveUrl: 'https://iku-kpi.vercel.app/',
@@ -107,9 +107,10 @@ export const DEFAULT_PROJECTS_CURATION = {
       metrics: [],
       image: '/project-covers/gridforecast.webp',
       coverFocalPoint: '50% 45%',
-      liveUrl: '',
+      liveUrl: 'https://grid-forecast.vercel.app/',
+      liveLabel: 'Live',
       hideHomepage: true,
-      honestNote: 'Learning project: the models are trained on simulated data, so the numbers are not official forecasts. Source code is public on GitHub.'
+      honestNote: 'Learning project: the models are trained on simulated data, so the numbers are not official forecasts.'
     },
     'sistem-pakar-listrik': {
       visible: true,

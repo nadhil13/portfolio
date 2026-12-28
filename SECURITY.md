@@ -15,7 +15,7 @@ Only the latest deployment on the `main` branch is actively maintained with secu
 
 If you discover a security vulnerability in this portfolio, its serverless endpoints (`/api/*`), or its Firestore security rules, please report it responsibly **without** opening a public GitHub Issue.
 
-- **Direct Contact:** [nadhil564@gmail.com](mailto:nadhil564@gmail.com)
+- **Direct Contact:** [nadhilarsy@gmail.com](mailto:nadhilarsy@gmail.com)
 - **Subject Line:** `[Security] Portfolio Vulnerability Report`
 - **What to Include:**
   1. Clear description of the issue and affected endpoint, route, or component.

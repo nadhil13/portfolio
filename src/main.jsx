@@ -39,7 +39,7 @@ class ErrorBoundary extends React.Component {
           </p>
           <div className="flex flex-wrap justify-center gap-3">
             <a className={link} href="/certificates/cv.pdf">CV (PDF)</a>
-            <a className={link} href="mailto:nadhil564@gmail.com">Email</a>
+            <a className={link} href="mailto:nadhilarsy@gmail.com">Email</a>
             <a className={link} href="https://www.linkedin.com/in/muhammadnadhilarsy/">LinkedIn</a>
             <a className={link} href="https://github.com/nadhil13">GitHub</a>
             <button type="button" className={link} onClick={() => window.location.reload()}>Reload</button>

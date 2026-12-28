@@ -49,7 +49,7 @@ const SEOHead = ({
       name: 'Muhammad Nadhil Arsy Al-Wafi',
       description,
       url: `${baseUrl}/`,
-      email: 'mailto:nadhil564@gmail.com',
+      email: 'mailto:nadhilarsy@gmail.com',
       image,
       sameAs: [
         'https://www.linkedin.com/in/muhammadnadhilarsy/',

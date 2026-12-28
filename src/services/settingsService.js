@@ -18,7 +18,7 @@ export const DEFAULT_SITE_SETTINGS = {
   fullName: 'Muhammad Nadhil Arsy Al-Wafi',
   shortName: 'Nadhil Arsy',
   tagline: 'Software Engineering · Data/AI · QA · Product',
-  email: 'nadhil564@gmail.com',
+  email: 'nadhilarsy@gmail.com',
   linkedin: 'https://www.linkedin.com/in/muhammadnadhilarsy/',
   github: 'https://github.com/nadhil13',
   instagram: 'https://www.instagram.com/_ndlasy',
@@ -52,8 +52,8 @@ export const DEFAULT_SITE_SETTINGS = {
   cvUrl: '/certificates/cv.pdf',
   cvFileName: 'CV_Muhammad_Nadhil_Arsy_Al-Wafi.pdf',
   cvLocalBlobId: '',
-  cvUpdatedAt: '2026-12-27T10:00:00.000Z',
-  updatedAt: '2026-12-27T10:00:00.000Z'
+  cvUpdatedAt: '2026-12-28T09:20:00.000Z',
+  updatedAt: '2026-12-28T09:20:00.000Z'
 };
 
 export const NEW_PORTFOLIO_URL = 'https://nadhil-portfolio-five.vercel.app/';

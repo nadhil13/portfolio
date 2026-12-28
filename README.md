@@ -95,10 +95,10 @@ flowchart LR
 
 | Project | Role & Scope | Tech Stack | Links |
 | :--- | :--- | :--- | :--- |
-| **PERFORMA ITPLN** | Software Dev Intern, BPK PRP ITPLN (Sep-Dec 2026) · 29 KPIs, 4 BSC perspectives, 47 fields, 22 work units, 71 automated tests | React, Vite, Node.js REST API, SQLite / Turso | [Live](https://iku-kpi.vercel.app/) · [GitHub](https://github.com/nadhil13/IKU-KPI) |
+| **PERFORMA ITPLN** | Software Dev Intern, BPK PRP ITPLN (Sep-Dec 2026) · 30 KPIs, 4 BSC perspectives, 49 fields, 22 work units, 71 automated tests | React, Vite, Node.js REST API, SQLite / Turso | [Live](https://iku-kpi.vercel.app/) · [GitHub](https://github.com/nadhil13/IKU-KPI) |
 | **SIPETRI** | Collaborator & QA Engineer · Batch QA across 77 accounts (Admin, 20 Leadership, 55 Units) and 375 Batch 3 QA docs | React, Vite, Node.js API, PostgreSQL | Internal campus system (case study in modal) |
 | **PLN Warehouse Material Return** | Intern, PT PLN (Persero) ULP Tabing (Feb 2026) · Digitized returns + official Piagam Penghargaan | React, TypeScript, Firebase, Capacitor | [GitHub](https://github.com/nadhil13/pln-ulp-tabing) |
-| **GridForecast** | Electricity demand projection to 2050 with Linear Regression and SVR, trained on simulated 1990 - 2024 data | Next.js, TypeScript, Python ML, Recharts | [GitHub](https://github.com/nadhil13/GridForecast) |
+| **GridForecast** | Electricity demand projection to 2050 with Linear Regression and SVR, trained on simulated 1990 - 2024 data | Next.js, TypeScript, Python ML, Recharts | [Live](https://grid-forecast.vercel.app) · [GitHub](https://github.com/nadhil13/GridForecast) |
 | **Sistem Pakar Listrik** | Sugeno fuzzy-logic household electricity audit with transparent step-by-step calculation traces | React, Vite, Fuzzy Logic, Recharts | [Live](https://sistem-pakar-listrik.vercel.app) · [GitHub](https://github.com/nadhil13/sistem-pakar-listrik) |
 | **BakeryStore** | Full-stack storefront & Firebase-backed inventory management dashboard | React, Vite, Tailwind CSS, Firebase | [Live](https://bakerystore-gules.vercel.app) · [GitHub](https://github.com/nadhil13/bakerystore) |
 | **Pamantiak Web** | Event landing & online participant registration portal | Next.js, TypeScript, Firebase, Cloudinary | [Live](https://pamantiak-smanju.vercel.app) · [GitHub](https://github.com/nadhil13/pamantiak-web) |
@@ -192,7 +192,7 @@ portfolio/
 ## License & Attribution
 
 - **Source Code:** Licensed under the [MIT License](./LICENSE). If you adapt or build upon the codebase, please include attribution and a link back to `https://github.com/nadhil13/portfolio`.
-- **Personal Assets & Identity Content:** Personal photographs, CV (`public/certificates/cv.pdf`), certificates, awards, and biographical materials remain **Copyright © 2026 Muhammad Nadhil Arsy Al-Wafi (All Rights Reserved)** and may not be redistributed or used for impersonation.
+- **Personal Assets & Identity Content:** Personal photographs, the CV, certificates, awards and biographical text are not covered by the MIT License. They remain **Copyright © 2026 Muhammad Nadhil Arsy Al-Wafi (All Rights Reserved)**. See [NOTICE.md](./NOTICE.md).
 
 ---
 
@@ -200,7 +200,7 @@ portfolio/
 
 - **Live Portfolio:** https://portfolio-omega-ten-o1q0isz57l.vercel.app/
 - **Second Portfolio:** https://nadhil-portfolio-five.vercel.app/
-- **Email:** nadhil564@gmail.com
+- **Email:** nadhilarsy@gmail.com
 - **LinkedIn:** https://www.linkedin.com/in/muhammadnadhilarsy/
 - **GitHub:** https://github.com/nadhil13
 - **Instagram:** https://www.instagram.com/_ndlasy

@@ -178,7 +178,7 @@ const AdvancedContactForm = () => {
     } catch (err) {
       setSubmitState({
         status: 'error',
-        message: err?.message || 'Unable to send your message right now. Please email nadhil564@gmail.com directly.'
+        message: err?.message || 'Unable to send your message right now. Please email nadhilarsy@gmail.com directly.'
       });
     } finally {
       setIsSubmitting(false);

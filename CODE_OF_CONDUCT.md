@@ -26,7 +26,7 @@ Examples of unacceptable behavior include:
 
 ## Enforcement
 
-Instances of abusive, harassing, or otherwise unacceptable behavior may be reported to the repository maintainer at [nadhil564@gmail.com](mailto:nadhil564@gmail.com). All complaints will be reviewed and investigated promptly and fairly.
+Instances of abusive, harassing, or otherwise unacceptable behavior may be reported to the repository maintainer at [nadhilarsy@gmail.com](mailto:nadhilarsy@gmail.com). All complaints will be reviewed and investigated promptly and fairly.
 
 ## Attribution
 
