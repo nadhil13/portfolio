@@ -109,7 +109,7 @@ export const DEFAULT_PROJECTS_CURATION = {
       coverFocalPoint: '50% 45%',
       liveUrl: 'https://grid-forecast.vercel.app/',
       liveLabel: 'Live',
-      hideHomepage: true,
+      hideHomepage: false,
       honestNote: 'Learning project: the models are trained on simulated data, so the numbers are not official forecasts.'
     },
     'sistem-pakar-listrik': {
