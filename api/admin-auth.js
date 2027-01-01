@@ -67,7 +67,7 @@ function buildCookie(value, maxAgeSeconds) {
 }
 
 function verifyServerCredentials(email, password) {
-  const configuredEmail = (process.env.ADMIN_EMAIL || 'nadhil564@gmail.com').trim().toLowerCase();
+  const configuredEmail = (process.env.ADMIN_EMAIL || 'nadhilarsy@gmail.com').trim().toLowerCase();
   const inputEmail = String(email || '').trim().toLowerCase();
   if (!safeEqual(inputEmail, configuredEmail)) return false;
 
@@ -147,7 +147,7 @@ export async function handleAdminAuthRequest(req, res, parsedBody = null) {
         JSON.stringify({
           authenticated: false,
           error:
-            'Server admin credentials are not configured. Enable Firebase Auth (nadhil564@gmail.com) or set ADMIN_PASSWORD_SHA256 on the server.'
+            'Server admin credentials are not configured. Enable Firebase Auth (nadhilarsy@gmail.com) or set ADMIN_PASSWORD_SHA256 on the server.'
         })
       );
       return;
@@ -161,7 +161,7 @@ export async function handleAdminAuthRequest(req, res, parsedBody = null) {
     }
 
     const exp = Date.now() + SESSION_TTL_MS;
-    const email = (process.env.ADMIN_EMAIL || 'nadhil564@gmail.com').trim().toLowerCase();
+    const email = (process.env.ADMIN_EMAIL || 'nadhilarsy@gmail.com').trim().toLowerCase();
     const token = signToken({ email, exp });
 
     // For localhost HTTP preview, avoid Secure cookie flag if not HTTPS

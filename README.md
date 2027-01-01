@@ -111,7 +111,7 @@ flowchart LR
 
 Security is designed in depth across authentication, database rules, HTTP response headers, and CI checks (see [SECURITY.md](./SECURITY.md) for the full policy):
 
-- **Strict Firestore Rules (`firestore.rules`):** Public visitors can only read `published` certificates, public config, files, and comments, or update `likes` only. All Admin mutations require `request.auth != null && request.auth.token.email == 'nadhil564@gmail.com' && request.auth.token.email_verified == true`.
+- **Strict Firestore Rules (`firestore.rules`):** Public visitors can only read `published` certificates, public config, files, and comments, or update `likes` only. All Admin mutations require `request.auth != null && request.auth.token.email == 'nadhilarsy@gmail.com' && request.auth.token.email_verified == true`.
 - **Hardened Admin Authentication:** Verified Email & Password via Firebase Auth (no client-side passwords, no public Google OAuth bypass, generic error messaging, 5-attempt 10-minute client lockout, and `Cache-Control: no-store` on `/api/admin-auth`).
 - **HTTP Security Headers (`vercel.json`):** Enforces `Strict-Transport-Security`, `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY`, `Referrer-Policy`, `Permissions-Policy`, and `Cross-Origin-Opener-Policy`.
 - **Anti-Spam Controls:** Honeypot fields, submission cooldowns, profanity/link filtering, and per-visitor serialized Like toggle queues.

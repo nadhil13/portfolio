@@ -65,7 +65,7 @@ export function canUseFirestoreCloudStorage() {
   return Boolean(
     db &&
       auth?.currentUser &&
-      auth.currentUser.email?.toLowerCase() === 'nadhil564@gmail.com' &&
+      auth.currentUser.email?.toLowerCase() === 'nadhilarsy@gmail.com' &&
       auth.currentUser.emailVerified
   );
 }
@@ -184,7 +184,7 @@ export async function uploadDataUrlToFirestore({
   onProgress = () => {}
 }) {
   if (!canUseFirestoreCloudStorage()) {
-    throw new Error('Verified Firebase Auth admin session (nadhil564@gmail.com) is required for cloud upload.');
+    throw new Error('Verified Firebase Auth admin session (nadhilarsy@gmail.com) is required for cloud upload.');
   }
 
   const raw = String(dataUrl || '');

@@ -576,7 +576,7 @@ const AdminDashboard = ({ onExitToPublic }) => {
             <div className="min-w-0">
               <p className="font-moderniz text-xs text-[#00ffdc] truncate">ADMIN CONSOLE</p>
               <p className="font-cascadia text-[10px] text-slate-400 truncate">
-                {adminUser?.email || 'nadhil564@gmail.com'}
+                {adminUser?.email || 'nadhilarsy@gmail.com'}
               </p>
             </div>
           </div>
@@ -692,7 +692,7 @@ const AdminDashboard = ({ onExitToPublic }) => {
               title={
                 isCloudVerified
                   ? 'Verified owner session active. Edits and uploads sync globally via Firestore.'
-                  : 'Verified nadhil564@gmail.com Firebase Auth session is required for global cloud Firestore sync.'
+                  : 'Verified nadhilarsy@gmail.com Firebase Auth session is required for global cloud Firestore sync.'
               }
             >
               <span
@@ -732,7 +732,7 @@ const AdminDashboard = ({ onExitToPublic }) => {
                       {cloudSyncLabel}: Activate Verified Cloud Persistence (100% Free Firebase Spark)
                     </p>
                     <p>
-                      <code>firestore.rules</code> strictly requires verified email (<code>email_verified == true</code>) on <code>nadhil564@gmail.com</code> before writing uploads to cloud <code>portfolio_files</code>. Until verified, uploads stay local to this browser only.
+                      <code>firestore.rules</code> strictly requires verified email (<code>email_verified == true</code>) on <code>nadhilarsy@gmail.com</code> before writing uploads to cloud <code>portfolio_files</code>. Until verified, uploads stay local to this browser only.
                     </p>
                   </div>
 
@@ -757,7 +757,7 @@ const AdminDashboard = ({ onExitToPublic }) => {
                         }}
                         className="px-4 py-2 rounded-xl bg-amber-400 text-[#060010] font-bold hover:bg-amber-300 disabled:opacity-50"
                       >
-                        {verifyingBusy ? 'Processing...' : '1. Send Verification Email to nadhil564@gmail.com'}
+                        {verifyingBusy ? 'Processing...' : '1. Send Verification Email to nadhilarsy@gmail.com'}
                       </button>
 
                       <button
@@ -774,7 +774,7 @@ const AdminDashboard = ({ onExitToPublic }) => {
                                 text: 'Email verified! Cloud Firestore Spark writes are now live.'
                               });
                             } else {
-                              const msg = 'Email still shows unverified. Open the Firebase verification link in nadhil564@gmail.com inbox first, then click again.';
+                              const msg = 'Email still shows unverified. Open the Firebase verification link in nadhilarsy@gmail.com inbox first, then click again.';
                               setVerifyFeedback(msg);
                               notify({ type: 'info', text: msg });
                             }
@@ -791,7 +791,7 @@ const AdminDashboard = ({ onExitToPublic }) => {
                     </div>
                   ) : (
                     <p className="text-amber-200 font-cascadia">
-                      Sign in with your Firebase Auth Email &amp; Password account (<code>nadhil564@gmail.com</code>) to send the verification link and unlock global cloud persistence.
+                      Sign in with your Firebase Auth Email &amp; Password account (<code>nadhilarsy@gmail.com</code>) to send the verification link and unlock global cloud persistence.
                     </p>
                   )}
 

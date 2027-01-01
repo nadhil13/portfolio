@@ -43,7 +43,7 @@ function broadcastUpdate() {
   }
 }
 
-export async function logActivity({ type, action, target = '', detail = '', actor = 'nadhil564@gmail.com' }) {
+export async function logActivity({ type, action, target = '', detail = '', actor = 'nadhilarsy@gmail.com' }) {
   const entry = {
     id: `act-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
     type: type || 'system',

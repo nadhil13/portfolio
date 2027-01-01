@@ -9,7 +9,7 @@ import {
 import { auth } from '../lib/firebase';
 import { logActivity } from '../services/activityService';
 
-export const ADMIN_ALLOWED_EMAIL = 'nadhil564@gmail.com';
+export const ADMIN_ALLOWED_EMAIL = 'nadhilarsy@gmail.com';
 const MAX_ATTEMPTS = 5;
 const LOCKOUT_MS = 10 * 60 * 1000;
 const RATE_LIMIT_KEY = 'portfolio_admin_rate_limit_v1';

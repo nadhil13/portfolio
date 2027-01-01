@@ -548,7 +548,7 @@ const AdminCertificatesPanel = ({
 
       {!isCloudVerified && (
         <div className="rounded-xl bg-amber-500/10 border border-amber-400/35 px-4 py-3 text-xs text-amber-100 leading-relaxed">
-          <strong className="text-amber-300">Cloud Sync locked (Email Unverified):</strong> Uploads right now save only to this browser&apos;s local storage and will not appear in other browsers or after redeploy until you verify <code>nadhil564@gmail.com</code> in <strong>Overview</strong> and click <strong>Sync Local Files to Cloud</strong>.
+          <strong className="text-amber-300">Cloud Sync locked (Email Unverified):</strong> Uploads right now save only to this browser&apos;s local storage and will not appear in other browsers or after redeploy until you verify <code>nadhilarsy@gmail.com</code> in <strong>Overview</strong> and click <strong>Sync Local Files to Cloud</strong>.
         </div>
       )}
 

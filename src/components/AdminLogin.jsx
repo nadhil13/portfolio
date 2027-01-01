@@ -14,7 +14,7 @@ import { useAdmin } from '../contexts/AdminContext';
 
 const AdminLogin = ({ isOpen, onClose, onSuccess, inline = false }) => {
   const [formData, setFormData] = useState({
-    email: 'nadhil564@gmail.com',
+    email: 'nadhilarsy@gmail.com',
     password: ''
   });
   const [showPassword, setShowPassword] = useState(false);

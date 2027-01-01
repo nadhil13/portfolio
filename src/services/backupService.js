@@ -245,7 +245,7 @@ export async function exportPortfolioBackupZip({
   const manifest = {
     schemaVersion: '1.0',
     exportedAt,
-    owner: 'nadhil564@gmail.com',
+    owner: 'nadhilarsy@gmail.com',
     storageArchitecture: 'Firebase Firestore Spark Free Tier (portfolio_files + 520KB chunks, max 5MB/file)',
     summary: {
       totalFilesBundled: bundledFilesCount,

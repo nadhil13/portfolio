@@ -31,7 +31,7 @@ You can expect an acknowledgement within **72 hours** and status updates as a fi
 This repository implements defense-in-depth controls designed for a free-tier Vercel + Firebase Spark deployment:
 
 1. **Authentication & Session Security**
-   - `/admin` authenticates exclusively via verified **Email & Password** (`nadhil564@gmail.com`) in Firebase Auth.
+   - `/admin` authenticates exclusively via verified **Email & Password** (`nadhilarsy@gmail.com`) in Firebase Auth.
    - Zero credentials, API secrets, or GitHub tokens are embedded in the client bundle.
    - Generic authentication errors prevent account enumeration, combined with a 5-attempt / 10-minute client-side lockout timer.
    - `/api/admin-auth` responds with `Cache-Control: no-store, no-cache, must-revalidate, private` and uses `HttpOnly`, `SameSite=Strict`, `Secure` cookies when server session fallback is configured.
@@ -40,7 +40,7 @@ This repository implements defense-in-depth controls designed for a free-tier Ve
    - Admin write operations (`portfolio_config`, `portfolio_certificates`, `portfolio_files`, `chunks`, `portfolio_activity`, moderation, and inbox management) strictly require:
      ```text
      request.auth != null
-       && request.auth.token.email == 'nadhil564@gmail.com'
+       && request.auth.token.email == 'nadhilarsy@gmail.com'
        && request.auth.token.email_verified == true
      ```
    - Public visitors can only read `status == 'published'` certificates, public configuration, public files, and comments.

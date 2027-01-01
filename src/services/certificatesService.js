@@ -676,7 +676,7 @@ export async function upsertCertificate(certData) {
 // Migrate any locally saved (IndexedDB / localStorage) certificates straight into Firestore Cloud without duplicates
 export async function migrateLocalCertificatesToCloud({ onProgress = () => {} } = {}) {
   if (!canUseFirestoreCloudStorage()) {
-    throw new Error('Verify your admin email (nadhil564@gmail.com) before syncing local uploads to Cloud.');
+    throw new Error('Verify your admin email (nadhilarsy@gmail.com) before syncing local uploads to Cloud.');
   }
 
   const list = readLocalCertificates();
